@@ -60,3 +60,34 @@ export function problemiKit(k: unknown): string[] {
   if (t && num(t.soglia_min) && num(t.soglia_max) && t.soglia_min > t.soglia_max) p.push('soglia_min supera soglia_max');
   return p;
 }
+
+// ---------------------------------------------------------------- nemici
+
+export interface FileNemici {
+  nemici: Record<string, import('./combattimento/battaglia').DatiNemico>;
+  incontri: Record<string, string[]>;
+}
+
+const TIPI_ATTACCO = ['mischia', 'distanza', 'linfa'];
+
+/** Problemi nel file dei nemici (vuoto se è valido). */
+export function problemiNemici(f: unknown): string[] {
+  const p: string[] = [];
+  const o = f as Partial<FileNemici>;
+  if (!o || typeof o !== 'object' || !o.nemici || typeof o.nemici !== 'object') return ['manca "nemici"'];
+  for (const [k, n] of Object.entries(o.nemici)) {
+    for (const c of ['hp_max', 'atk', 'def', 'spd', 'precisione', 'armatura'] as const)
+      if (!num((n as unknown as Record<string, unknown>)[c])) p.push(`"${k}.${c}" deve essere un numero`);
+    if (n.livello !== 'come_liv' && !num(n.livello)) p.push(`"${k}.livello" deve essere un numero o "come_liv"`);
+    if (typeof n.nome !== 'string' || !n.nome) p.push(`"${k}.nome" mancante`);
+    if (!Array.isArray(n.tag)) p.push(`"${k}.tag" deve essere un elenco`);
+    if (!Array.isArray(n.attacchi) || !n.attacchi.length) p.push(`"${k}" non ha attacchi`);
+    else for (const a of n.attacchi) {
+      if (!TIPI_ATTACCO.includes(a.tipo)) p.push(`"${k}.${a.id}": tipo "${a.tipo}" non valido (mischia, distanza, linfa)`);
+      if (!num(a.potenza)) p.push(`"${k}.${a.id}.potenza" deve essere un numero`);
+    }
+  }
+  for (const [k, lista] of Object.entries(o.incontri ?? {}))
+    for (const id of lista) if (!o.nemici[id]) p.push(`incontro "${k}": nemico "${id}" inesistente`);
+  return p;
+}

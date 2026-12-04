@@ -1,0 +1,355 @@
+import { readFileSync } from 'node:fs';
+import type { KitLiv } from '../src/core/dati';
+import { problemiNemici } from '../src/core/dati';
+import {
+  anteprimaTurni, attaccoNemico, candidati, colpisciLiv, creaBattaglia, dannoBase, disponibile, inizioTurno,
+  menu, prossimoTurno, usaAbilita, type DatiNemico, type OpzioniBattaglia,
+} from '../src/core/combattimento/battaglia';
+import { dadoFisso, esitoTiro, soglia } from '../src/core/combattimento/tiro';
+import type { Evento, Nemico } from '../src/core/combattimento/tipi';
+
+const leggi = (f: string) => JSON.parse(readFileSync(new URL('../public/data/' + f, import.meta.url), 'utf8'));
+const kit = (): KitLiv => leggi('liv_kit.json');
+
+/** Nemico di prova: valori semplici, sovrascrivibili. */
+function nemico(o: Partial<DatiNemico> = {}): DatiNemico {
+  return { nome: 'Prova', livello: 'come_liv', hp_max: 1000, atk: 50, def: 0, spd: 30, precisione: 2, armatura: 3, tag: [],
+    attacchi: [{ id: 'colpo', nome: 'Colpo', tipo: 'mischia', potenza: 1 }], ...o };
+}
+const squarcio = (o: Partial<DatiNemico> = {}) => nemico({ tag: ['squarcio'], precisione: 3, armatura: 1, ...o });
+
+function battaglia(nemici: DatiNemico[], o: Partial<OpzioniBattaglia> = {}, k = kit()) {
+  return creaBattaglia(k, nemici.map((dati, i) => ({ chiave: 'n' + i, dati })), { dado: dadoFisso(), ...o });
+}
+const danni = (ev: Evento[], a: string) => ev.filter((e) => e.t === 'danno' && e.a === a) as Extract<Evento, { t: 'danno' }>[];
+const COLPISCE = 15; // tiro che supera ogni soglia normale senza essere critico
+const MANCA = 1;
+
+describe('criteri di verifica della specifica (sezione 9)', () => {
+  it('1. Stocco su nemico normale con 3 Ferite: le cariche restano 3', () => {
+    const b = battaglia([nemico()], { dado: dadoFisso(COLPISCE) });
+    b.nemici[0].ferite = 3;
+    usaAbilita(b, 'stocco', { bersaglio: 'n0' });
+    expect(b.nemici[0].ferite).toBe(3);
+  });
+
+  it('2. Stocco su creatura dello squarcio con 3 Ferite: le cariche diventano 4', () => {
+    const b = battaglia([squarcio()], { dado: dadoFisso(COLPISCE) });
+    b.nemici[0].ferite = 3;
+    usaAbilita(b, 'stocco', { bersaglio: 'n0' });
+    expect(b.nemici[0].ferite).toBe(4);
+  });
+
+  it('3. Lama di sangue con fonte a 3 Ferite: potenza 2.4, la fonte torna a 0', () => {
+    const b = battaglia([nemico(), nemico()], { dado: dadoFisso(COLPISCE) });
+    b.nemici[0].ferite = 3;
+    const ev = usaAbilita(b, 'lama_di_sangue', { fonte: 'n0', bersaglio: 'n1' });
+    const d = danni(ev, 'n1')[0];
+    expect(d.potenza).toBe(2.4);
+    expect(d.valore).toBe(dannoBase(2.4, 30, 0)); // 72
+    expect(b.nemici[0].ferite).toBe(0);
+  });
+
+  it('4. Assorbire su un nemico senza Ferita: non selezionabile', () => {
+    const b = battaglia([nemico(), nemico()]);
+    expect(disponibile(b, 'assorbire')).toEqual({ ok: false, motivo: 'nessun_ferito' });
+    b.nemici[0].ferite = 1;
+    expect(candidati(b, 'assorbire', 'bersaglio').map((n) => n.id)).toEqual(['n0']);
+    expect(() => usaAbilita(b, 'assorbire', { bersaglio: 'n1' })).toThrow();
+  });
+
+  it('5. Linfa 95, Assorbire recupera 20: Linfa 100, eccesso 15 → squarcio +1, eccesso 5', () => {
+    const b = battaglia([nemico({ def: 4 })], { dado: dadoFisso(COLPISCE) });
+    b.liv.atk = 40; // 0.6 × 40 − 4 = 20
+    b.liv.linfa = 95;
+    b.nemici[0].ferite = 1;
+    const ev = usaAbilita(b, 'assorbire', { bersaglio: 'n0' });
+    expect(ev).toContainEqual({ t: 'linfa', valore: 20, entrata: 5 });
+    expect(b.liv.linfa).toBe(100);
+    expect(b.progressi.squarcio).toBe(1);
+    expect(b.progressi.eccesso_linfa).toBe(5);
+  });
+
+  it('6. Parata attiva, attacco in mischia da 40: Liv subisce 20, contrattacco e 1 Ferita', () => {
+    const b = battaglia([nemico()], { dado: dadoFisso(COLPISCE, COLPISCE) }); // 1·50 − 10 = 40
+    b.liv.parata = true;
+    const ev = attaccoNemico(b, b.nemici[0], b.nemici[0].attacchi[0]);
+    expect(b.liv.hp).toBe(220 - 20);
+    expect(ev.some((e) => e.t === 'contrattacco')).toBe(true);
+    expect(danni(ev, 'n0')[0].valore).toBe(dannoBase(0.5, 30, 0));
+    expect(b.nemici[0].ferite).toBe(1);
+  });
+
+  it('7. Flusso dell\'Oblio disattivato: nessuna Linfa a inizio turno', () => {
+    const b = battaglia([nemico()], { flusso_oblio_attivo: false });
+    inizioTurno(b, b.liv);
+    expect(b.liv.linfa).toBe(50);
+    const a = battaglia([nemico()]);
+    inizioTurno(a, a.liv);
+    expect(a.liv.linfa).toBe(55);
+  });
+
+  it('8. Il danno minimo di qualsiasi attacco è sempre 1', () => {
+    expect(dannoBase(0.1, 1, 999)).toBe(1);
+    const b = battaglia([nemico({ def: 999 })], { dado: dadoFisso(COLPISCE) });
+    const ev = usaAbilita(b, 'stocco', { bersaglio: 'n0' });
+    expect(danni(ev, 'n0')[0].valore).toBe(1);
+    const c = battaglia([nemico({ atk: 1 })], { dado: dadoFisso(COLPISCE) });
+    attaccoNemico(c, c.nemici[0], c.nemici[0].attacchi[0]);
+    expect(c.liv.hp).toBe(219);
+  });
+
+  it('9. Scudo di cristallo con fonte a 2 Ferite: scudo 50, la fonte torna a 0', () => {
+    const b = battaglia([nemico()], { livello_liv: 5 });
+    b.nemici[0].ferite = 2;
+    usaAbilita(b, 'scudo_cristallo', { fonte: 'n0' });
+    expect(b.liv.scudo).toEqual({ valore: 50, turni: 3 });
+    expect(b.nemici[0].ferite).toBe(0);
+  });
+
+  it('10. Scudo 50 con Parata, attacco da 40: dimezzato a 20, scudo 30, PV invariati', () => {
+    const b = battaglia([nemico({ attacchi: [{ id: 'l', nome: 'Lancio', tipo: 'distanza', potenza: 1 }] })], { dado: dadoFisso(COLPISCE) });
+    b.liv.parata = true;
+    b.liv.scudo = { valore: 50, turni: 3 };
+    attaccoNemico(b, b.nemici[0], b.nemici[0].attacchi[0]);
+    expect(b.liv.scudo).toEqual({ valore: 30, turni: 3 });
+    expect(b.liv.hp).toBe(220);
+  });
+
+  it('11. Emorragia: A (3 Ferite) potenza 2.0, B (1) potenza 1.2, C (0) niente; A e B tornano a 0', () => {
+    const b = battaglia([nemico(), nemico(), nemico()], { livello_liv: 10 });
+    b.liv.linfa = 100;
+    b.nemici[0].ferite = 3; b.nemici[1].ferite = 1;
+    const ev = usaAbilita(b, 'emorragia');
+    expect(danni(ev, 'n0')[0].potenza).toBe(2);
+    expect(danni(ev, 'n1')[0].potenza).toBe(1.2);
+    expect(danni(ev, 'n2')).toEqual([]);
+    expect(b.nemici[2].hp).toBe(1000);
+    expect(b.nemici.map((n) => n.ferite)).toEqual([0, 0, 0]);
+  });
+
+  it('12. Abilità con sblocco non soddisfatto: non compare nel menu', () => {
+    const ids = (l: number) => menu(battaglia([nemico()], { livello_liv: l })).map((v) => v.id);
+    expect(ids(1)).toEqual(['stocco', 'assorbire', 'lama_di_sangue', 'parata']);
+    expect(ids(5)).toContain('scudo_cristallo');
+    expect(ids(5)).not.toContain('emorragia');
+    expect(ids(10)).toContain('emorragia');
+  });
+
+  it('13. Liv liv. 3, precisione 4, nessun equip, contro nemico liv. 3 armatura 3: soglia 9', () => {
+    const b = battaglia([nemico({ livello: 3, armatura: 3 })], { livello_liv: 3 });
+    expect(b.liv.equip).toEqual([]);
+    expect(soglia(b.kit, b.liv, b.nemici[0])).toBe(9);
+  });
+
+  it('14. Stesso attacco contro nemico liv. 10: differenza limitata a +5, soglia 14', () => {
+    const b = battaglia([nemico({ livello: 10, armatura: 3 })], { livello_liv: 3 });
+    expect(soglia(b.kit, b.liv, b.nemici[0])).toBe(14);
+  });
+
+  it('15. Soglia calcolata 0 diventa 2; soglia calcolata 25 diventa 20', () => {
+    const b = battaglia([nemico({ livello: 1, armatura: 0 })]);
+    b.liv.precisione = 10; // 10 + 0 + 0 − 10 = 0
+    expect(soglia(b.kit, b.liv, b.nemici[0])).toBe(2);
+    b.liv.precisione = 0;
+    b.nemici[0].armatura = 15; // 10 + 15 + 0 − 0 = 25
+    expect(soglia(b.kit, b.liv, b.nemici[0])).toBe(20);
+  });
+
+  it('16. Tiro 1 con soglia 2: mancato. Tiro 20 con soglia 20: critico, danno ×2', () => {
+    expect(esitoTiro(kit(), 1, 2)).toBe('mancato');
+    expect(esitoTiro(kit(), 20, 20)).toBe('critico');
+    const b = battaglia([nemico({ armatura: 50 })], { dado: dadoFisso(20) });
+    expect(soglia(b.kit, b.liv, b.nemici[0])).toBe(20);
+    const ev = usaAbilita(b, 'stocco', { bersaglio: 'n0' });
+    expect(danni(ev, 'n0')[0]).toMatchObject({ valore: 60, critico: true });
+  });
+
+  it('17. Lama di sangue mancata con fonte a 3 Ferite: 15 Linfa spese, fonte resta a 3, nessun danno', () => {
+    const b = battaglia([nemico(), nemico()], { dado: dadoFisso(MANCA) });
+    b.nemici[0].ferite = 3;
+    const ev = usaAbilita(b, 'lama_di_sangue', { fonte: 'n0', bersaglio: 'n1' });
+    expect(b.liv.linfa).toBe(35);
+    expect(b.nemici[0].ferite).toBe(3);
+    expect(danni(ev, 'n1')).toEqual([]);
+    expect(b.nemici[1].hp).toBe(1000);
+  });
+
+  it('18. Emorragia e danno da Ferita non eseguono mai il tiro', () => {
+    const dado = dadoFisso(); // qualsiasi tiro farebbe fallire il test
+    const b = battaglia([nemico(), nemico()], { livello_liv: 10, dado });
+    b.liv.linfa = 100;
+    b.nemici[0].ferite = 2; b.nemici[1].ferite = 3;
+    inizioTurno(b, b.nemici[1]);
+    usaAbilita(b, 'emorragia');
+    expect(dado.usati()).toBe(0);
+  });
+
+  it('19. Parata attiva, contrattacco mancato: danno dimezzato, nessuna Ferita', () => {
+    const b = battaglia([nemico()], { dado: dadoFisso(COLPISCE, MANCA) });
+    b.liv.parata = true;
+    const ev = attaccoNemico(b, b.nemici[0], b.nemici[0].attacchi[0]);
+    expect(b.liv.hp).toBe(200);
+    expect(ev.some((e) => e.t === 'contrattacco')).toBe(true);
+    expect(b.nemici[0].ferite).toBe(0);
+    expect(b.nemici[0].hp).toBe(1000);
+  });
+
+  it('20. Parata attiva, colpo da 1: Liv subisce 1, non 0', () => {
+    const b = battaglia([nemico()]);
+    b.liv.parata = true;
+    expect(colpisciLiv(b, 1, false, [])).toBe(1);
+    expect(b.liv.hp).toBe(219);
+  });
+
+  it('21. Critico da 40 con Parata e Scudo 50: 80 → 40, scudo scende a 10, PV invariati', () => {
+    const b = battaglia([nemico({ attacchi: [{ id: 'l', nome: 'Lancio', tipo: 'distanza', potenza: 1 }] })], { dado: dadoFisso(20) });
+    b.liv.parata = true;
+    b.liv.scudo = { valore: 50, turni: 3 };
+    attaccoNemico(b, b.nemici[0], b.nemici[0].attacchi[0]);
+    expect(b.liv.scudo?.valore).toBe(10);
+    expect(b.liv.hp).toBe(220);
+  });
+
+  it('22. Assorbire critico contro creatura dello squarcio: danno base ×2 ×2; Linfa = danno; PV = 25%', () => {
+    const b = battaglia([squarcio({ def: 0 })], { dado: dadoFisso(20) });
+    b.nemici[0].ferite = 1;
+    b.liv.hp = 100;
+    b.liv.linfa = 0;
+    const base = dannoBase(0.6, 30, 0); // 18
+    const ev = usaAbilita(b, 'assorbire', { bersaglio: 'n0' });
+    expect(danni(ev, 'n0')[0].valore).toBe(base * 4); // 72
+    expect(b.liv.linfa).toBe(72);
+    expect(b.liv.hp).toBe(100 + Math.floor(72 * 0.25)); // +18
+  });
+
+  it('23. Scudo di cristallo: contatore 3, sparisce dopo tre inizi di turno di Liv', () => {
+    const b = battaglia([nemico()], { livello_liv: 5 });
+    b.nemici[0].ferite = 1;
+    usaAbilita(b, 'scudo_cristallo', { fonte: 'n0' });
+    expect(b.liv.scudo?.turni).toBe(3);
+    inizioTurno(b, b.liv); expect(b.liv.scudo?.turni).toBe(2);
+    inizioTurno(b, b.liv); expect(b.liv.scudo?.turni).toBe(1);
+    const ev = inizioTurno(b, b.liv);
+    expect(b.liv.scudo).toBeNull();
+    expect(ev).toContainEqual({ t: 'scudo_scaduto' });
+  });
+
+  it('24. Abilità con livello ed evento: basta uno dei due', () => {
+    const k = kit();
+    k.abilita.emorragia.sblocco = { livello_suggerito: 10, evento_storia: 'prova_evento' };
+    const ha = (o: Partial<OpzioniBattaglia>) => menu(battaglia([nemico()], o, k)).some((v) => v.id === 'emorragia');
+    expect(ha({ livello_liv: 1 })).toBe(false);
+    expect(ha({ livello_liv: 1, eventi_storia: ['prova_evento'] })).toBe(true);
+    expect(ha({ livello_liv: 10 })).toBe(true);
+  });
+
+  it('25. Attacco nemico di tipo linfa con Parata: dimezzato, nessun contrattacco', () => {
+    const dado = dadoFisso(COLPISCE);
+    const b = battaglia([nemico({ attacchi: [{ id: 'r', nome: 'Risucchio', tipo: 'linfa', potenza: 1 }] })], { dado });
+    b.liv.parata = true;
+    const ev = attaccoNemico(b, b.nemici[0], b.nemici[0].attacchi[0]);
+    expect(b.liv.hp).toBe(200);
+    expect(ev.some((e) => e.t === 'contrattacco')).toBe(false);
+    expect(dado.usati()).toBe(1);
+  });
+});
+
+describe('altre regole', () => {
+  it('Ferita: 3% dei PV massimi per carica a inizio turno del nemico, ignora la difesa', () => {
+    const b = battaglia([nemico({ hp_max: 200, def: 999 })]);
+    b.nemici[0].ferite = 3;
+    const ev = inizioTurno(b, b.nemici[0]);
+    expect(ev).toContainEqual({ t: 'sanguina', a: 'n0', valore: 18, cariche: 3 });
+    expect(b.nemici[0].hp).toBe(182);
+    expect(b.nemici[0].ferite).toBe(3); // le cariche non calano da sole
+  });
+
+  it('Ferite massime: 3 sui nemici normali, 5 sulle creature dello squarcio', () => {
+    const b = battaglia([nemico(), squarcio()], { dado: dadoFisso(...Array(12).fill(COLPISCE)) });
+    for (let i = 0; i < 6; i++) { usaAbilita(b, 'stocco', { bersaglio: 'n0' }); usaAbilita(b, 'stocco', { bersaglio: 'n1' }); }
+    expect(b.nemici.map((n) => n.ferite)).toEqual([3, 5]);
+  });
+
+  it('Un colpo mancato paga il costo ma non ha altri effetti', () => {
+    const b = battaglia([nemico()], { dado: dadoFisso(MANCA) });
+    const ev = usaAbilita(b, 'stocco', { bersaglio: 'n0' });
+    expect(ev.map((e) => e.t)).toEqual(['tiro']);
+    expect(b.nemici[0]).toMatchObject({ hp: 1000, ferite: 0 });
+  });
+
+  it('Senza Linfa sufficiente l\'abilità è in grigio e non si può usare', () => {
+    const b = battaglia([nemico()]);
+    b.liv.linfa = 4;
+    b.nemici[0].ferite = 1;
+    expect(menu(b).find((v) => v.id === 'parata')).toMatchObject({ ok: false, motivo: 'linfa' });
+    expect(() => usaAbilita(b, 'parata')).toThrow();
+  });
+
+  it('La Parata finisce all\'inizio del turno successivo di Liv', () => {
+    const b = battaglia([nemico()]);
+    usaAbilita(b, 'parata');
+    expect(b.liv.parata).toBe(true);
+    inizioTurno(b, b.liv);
+    expect(b.liv.parata).toBe(false);
+  });
+
+  it('Un nuovo Scudo sostituisce quello attivo', () => {
+    const b = battaglia([nemico()], { livello_liv: 5 });
+    b.liv.scudo = { valore: 5, turni: 1 };
+    b.nemici[0].ferite = 1;
+    usaAbilita(b, 'scudo_cristallo', { fonte: 'n0' });
+    expect(b.liv.scudo).toEqual({ valore: 35, turni: 3 });
+  });
+
+  it('Lo squarcio cresce anche con il Flusso dell\'Oblio a Linfa piena', () => {
+    const b = battaglia([nemico()]);
+    b.liv.linfa = 100;
+    inizioTurno(b, b.liv); inizioTurno(b, b.liv);
+    expect(b.progressi).toEqual({ squarcio: 1, eccesso_linfa: 0 });
+  });
+
+  it('Turni a carica: chi è più veloce agisce più spesso; l\'anteprima coincide con i turni veri', () => {
+    const b = battaglia([nemico({ spd: 20 })]); // Liv 40, nemico 20
+    const previsti = anteprimaTurni(b, 6);
+    expect(previsti).toEqual(['liv', 'liv', 'n0', 'liv', 'liv', 'n0']);
+    const veri = Array.from({ length: 6 }, () => prossimoTurno(b)!.id);
+    expect(veri).toEqual(previsti);
+  });
+
+  it('Turni a carica: a parità tocca prima a Liv, poi ai nemici in ordine', () => {
+    const b = battaglia([nemico({ spd: 40 }), nemico({ spd: 40 })]);
+    expect(anteprimaTurni(b, 6)).toEqual(['liv', 'n0', 'n1', 'liv', 'n0', 'n1']);
+  });
+
+  it('I nemici sconfitti escono dalla fila dei turni e la battaglia finisce', () => {
+    const b = battaglia([nemico({ hp_max: 10 })], { dado: dadoFisso(COLPISCE) });
+    usaAbilita(b, 'stocco', { bersaglio: 'n0' });
+    expect(b.fine).toBe('vittoria');
+    expect(prossimoTurno(b)).toBeNull();
+  });
+
+  it('Sconfitta quando i PV di Liv arrivano a 0', () => {
+    const b = battaglia([nemico({ atk: 999 })], { dado: dadoFisso(COLPISCE) });
+    attaccoNemico(b, b.nemici[0], b.nemici[0].attacchi[0]);
+    expect(b.liv.hp).toBe(0);
+    expect(b.fine).toBe('sconfitta');
+  });
+
+  it('Nomi uguali vengono distinti con una lettera', () => {
+    const b = battaglia([nemico(), nemico({ nome: 'Altro' }), nemico()]);
+    expect(b.nemici.map((n: Nemico) => n.nome)).toEqual(['Prova A', 'Altro', 'Prova B']);
+  });
+
+  it('Il file dei nemici di prova è valido e segue la specifica 7ter', () => {
+    const f = leggi('nemici_prova.json');
+    expect(problemiNemici(f)).toEqual([]);
+    for (const n of Object.values(f.nemici) as DatiNemico[]) {
+      expect(n.segnaposto).toBe(true);
+      if (n.tag.includes('squarcio')) expect([n.precisione, n.armatura]).toEqual([3, 1]);
+      else expect([n.livello, n.precisione, n.armatura]).toEqual(['come_liv', 2, 3]);
+    }
+    expect(problemiNemici({ nemici: { x: { ...nemico(), attacchi: [{ id: 'a', nome: 'A', tipo: 'magia', potenza: 1 }] } }, incontri: {} }))
+      .toEqual(['"x.a": tipo "magia" non valido (mischia, distanza, linfa)']);
+  });
+});

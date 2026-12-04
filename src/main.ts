@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ScenaAvvio } from './scenes/ScenaAvvio';
+import { ScenaArena } from './scenes/ScenaArena';
 
 // Risoluzione interna 480×270 (16:9), ingrandita a pixel interi: niente sfocature sulla pixel art.
 new Phaser.Game({
@@ -11,5 +12,5 @@ new Phaser.Game({
   pixelArt: true,
   roundPixels: true,
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [ScenaAvvio],
+  scene: [ScenaAvvio, ScenaArena],
 });

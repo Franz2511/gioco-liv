@@ -10,6 +10,19 @@ Obiettivo: un primo episodio completo (capitolo 0 + capitolo 1) giocabile da un 
 Il modo più semplice: apri il link di GitHub Pages del progetto (lo trovi nella pagina del repository, sezione **Deployments** o **Settings → Pages**).
 Ogni volta che il ramo `main` cambia, il gioco viene ricostruito e pubblicato lì da solo.
 
+### Arena di prova (Fase 1)
+| Tasto | Cosa fa |
+| --- | --- |
+| Frecce | Scorrono il menu e i bersagli |
+| Invio / Z / Spazio | Conferma (oppure clic col mouse) |
+| Esc / X | Torna indietro |
+| L | Livello di Liv: 1 → 5 → 10 (sblocca Scudo di cristallo e Emorragia) e nuova battaglia |
+| F | Attiva o disattiva la Linfa a inizio turno |
+| E | Cambia incontro (misto, solo base, solo creature dello squarcio) |
+| N | Nuova battaglia |
+
+I nemici dell'arena sono segnaposto (`public/data/nemici_prova.json`).
+
 ## Avviarlo sul proprio computer
 Serve [Node.js](https://nodejs.org/) versione 20 o più recente (pulsante "LTS").
 
