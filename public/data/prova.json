@@ -1,0 +1,8 @@
+{
+  "_scopo": "File di dati di prova della Fase 0: serve solo a verificare che il gioco legga i dati da file. Si può cancellare dalla Fase 1.",
+  "titolo": "Fase 0 · fondamenta",
+  "righe": [
+    "Questo testo arriva da public/data/prova.json.",
+    "Se lo modifichi e ricarichi la pagina, cambia qui."
+  ]
+}

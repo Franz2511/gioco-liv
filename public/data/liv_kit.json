@@ -1,0 +1,36 @@
+{
+  "liv": {
+    "hp_max": 220, "atk": 30, "def": 10, "spd": 40,
+    "precisione": 4, "armatura": 2,
+    "linfa_max": 100, "linfa_start": 50
+  },
+  "tiro_per_colpire": {
+    "dado": 20, "soglia_base": 10,
+    "soglia_min": 2, "soglia_max": 20,
+    "diff_livello_max": 5,
+    "critico_naturale": 20, "mancato_naturale": 1, "moltiplicatore_critico": 2
+  },
+  "equip_esempio": {
+    "stocco_base": { "bonus_precisione": 1, "bonus_armatura": 0 }
+  },
+  "passive": {
+    "flusso_oblio": { "linfa_per_turno": 5, "attivo": true }
+  },
+  "stati": {
+    "ferita": {
+      "cariche_max": 3, "cariche_max_squarcio": 5,
+      "danno_percentuale_hp_max": 0.03, "ignora_difesa": true
+    }
+  },
+  "abilita": {
+    "stocco":         { "costo": 0,  "potenza": 1.0, "applica_ferita": 1 },
+    "lama_di_sangue": { "costo": 15, "potenza_base": 1.5, "potenza_per_carica": 0.3 },
+    "assorbire":      { "costo": 0,  "potenza": 0.6, "cura_percentuale": 0.25, "molt_squarcio": 2 },
+    "parata":         { "costo": 5,  "riduzione_danni": 0.5, "potenza_contrattacco": 0.5, "applica_ferita": 1 },
+    "scudo_cristallo": { "costo": 10, "scudo_base": 20, "scudo_per_carica": 15, "durata_turni": 3,
+                         "sblocco": { "livello_suggerito": 5, "evento_storia": null } },
+    "emorragia":       { "costo": 35, "potenza_base": 0.8, "potenza_per_carica": 0.4,
+                         "sblocco": { "livello_suggerito": 10, "evento_storia": null } }
+  },
+  "squarcio": { "eccesso_per_punto": 10 }
+}

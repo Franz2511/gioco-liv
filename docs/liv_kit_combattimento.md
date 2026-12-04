@@ -1,0 +1,313 @@
+# Specifica: kit di combattimento di Liv
+
+Gioco a turni in stile Final Fantasy classico. Questo documento definisce risorse, stati e abilità della protagonista Liv. Tutti i valori numerici sono parametri di bilanciamento: tenerli in una configurazione dati, non scritti nel codice.
+
+## 1. Principio di design
+
+Liv può manipolare la linfa (il sangue) solo tramite contatto o ferita.
+Ciclo di gioco: lo Stocco applica Ferite, le abilità di linfa consumano o sfruttano le Ferite.
+
+## 2. Statistiche base di Liv (livello 1)
+
+| Statistica | ID | Valore | Note |
+| --- | --- | --- | --- |
+| Punti vita | `hp_max` | 220 | Bassi: è una duellante |
+| Attacco | `atk` | 30 | Medio |
+| Difesa | `def` | 10 | Bassa |
+| Velocità | `spd` | 40 | Alta: agisce spesso |
+| Precisione | `precisione` | 4 | Alta: è una duellante, colpisce dove vuole |
+| Armatura | `armatura` | 2 | Bassa: quanto è difficile colpirla. Diversa dalla Difesa |
+| Linfa massima | `linfa_max` | 100 | Risorsa delle abilità |
+| Linfa iniziale | `linfa_start` | 50 | A inizio combattimento |
+
+**Equipaggiamento iniziale:** nessuno. Nel capitolo 0 Liv è una bambina; riceve lo stocco durante gli anni con il saggio (scena 0.4). I valori della tabella sono senza equipaggiamento.
+
+## 3. Risorse
+
+### 3.1 Linfa
+- Valore intero tra 0 e `linfa_max`.
+- Non si rigenera da sola, tranne con la passiva `flusso_oblio`.
+- Un'abilità con costo maggiore della Linfa disponibile non è selezionabile.
+
+### 3.2 Passiva: Flusso dell'Oblio (`flusso_oblio`)
+- All'inizio di ogni turno di Liv: +5 Linfa.
+- Flag `flusso_oblio_attivo` (bool, default `true`). Se `false`, la passiva non si applica. Serve alla storia: il legame con l'Oblio può spezzarsi.
+
+### 3.3 Contatore Squarcio (`squarcio`) — variabile globale nascosta
+- Intero, parte da 0, persiste tra i combattimenti (salvataggio di gioco).
+- Quando Liv riceve Linfa oltre `linfa_max`, l'eccesso non va perso: si accumula in `eccesso_linfa`.
+- Ogni 10 punti di `eccesso_linfa`: `squarcio += 1` e `eccesso_linfa -= 10`.
+- Il giocatore non vede questo valore.
+- Effetti (da implementare in seguito): aumenta frequenza e forza degli incontri con le creature dello squarcio; condiziona il finale.
+
+### 3.4 Ordine dei turni
+- A carica, come in Final Fantasy X: ogni personaggio accumula carica in base alla propria `spd` e agisce quando la carica è piena. Chi è più veloce agisce più spesso.
+- Il tempo **non scorre** mentre il giocatore sceglie l'azione.
+- A schermo è sempre visibile l'ordine dei prossimi turni.
+
+## 4. Stato: Ferita (`ferita`)
+
+Stato applicato ai nemici.
+
+| Campo | Valore |
+| --- | --- |
+| Cariche massime (nemici normali) | 3 |
+| Cariche massime (creature dello squarcio) | 5 |
+| Danno per carica | 3% di `hp_max` del bersaglio, arrotondato per difetto, minimo 1 |
+| Momento del danno | Inizio del turno del bersaglio |
+| Durata | Permanente finché non viene consumata o il bersaglio muore |
+
+- Le cariche oltre il massimo vengono ignorate.
+- Il danno da Ferita ignora la difesa.
+
+## 5. Formula di danno
+
+```
+danno = floor(potenza * atk_attaccante) - def_bersaglio
+danno = max(danno, 1)
+```
+
+`potenza` è un moltiplicatore (1.0 = 100%).
+
+### 5ter. Ordine del calcolo del danno subito
+Per ogni colpo andato a segno, nell'ordine:
+1. danno base (formula sopra, già con il minimo 1);
+2. critico: ×2;
+3. Parata: ÷2, arrotondato per difetto;
+4. minimo 1: il danno non scende mai sotto 1, anche dopo la Parata;
+5. lo Scudo di cristallo assorbe quanto può;
+6. il resto va ai PV.
+
+Se lo Scudo assorbe tutto, i PV non scendono: il minimo 1 vale per il danno del colpo, non per i PV persi.
+
+## 5bis. Tiro per colpire (d20 nascosto)
+
+Vale per **tutti** i personaggi, Liv e nemici, con le stesse regole. Il tiro non viene mai mostrato al giocatore: vede solo "colpito", "mancato" o "critico".
+
+### Statistiche coinvolte
+- `precisione` (attaccante): più è alta, più è facile colpire.
+- `armatura` (bersaglio): più è alta, più è difficile essere colpiti. È separata da `def`, che riduce solo il danno.
+- `livello` di attaccante e bersaglio.
+- Equipaggiamento: ogni oggetto può avere `bonus_precisione` e `bonus_armatura` (interi, anche negativi), sommati alla statistica relativa.
+
+### Formula
+```
+diff_livello = clamp(livello_bersaglio - livello_attaccante, -5, +5)
+
+soglia = 10
+       + (armatura_bersaglio + bonus_armatura_equip_bersaglio)
+       + diff_livello
+       - (precisione_attaccante + bonus_precisione_equip_attaccante)
+
+soglia = clamp(soglia, 2, 20)
+
+tiro = d20 casuale (1-20)
+```
+
+### Esito
+| Tiro | Esito |
+| --- | --- |
+| 1 naturale | Mancato, sempre |
+| 20 naturale | Critico, sempre a segno: danno finale ×2 |
+| tiro ≥ soglia | Colpito |
+| tiro < soglia | Mancato |
+
+- Probabilità di colpire = (21 − soglia) / 20. Esempio: soglia 9 → 60%.
+- Il clamp 2-20 garantisce che nessun colpo sia mai certo (l'1 manca sempre) e nessuno impossibile (il 20 colpisce sempre).
+- Critico: calcolare il danno normale con la formula del punto 5, poi moltiplicare per 2.
+- Tutto ciò che deriva dal danno inflitto segue il critico: un Assorbire critico raddoppia anche la Linfa e i PV recuperati.
+
+### Quali azioni tirano
+| Azione | Tira il d20? |
+| --- | --- |
+| Stocco | Sì |
+| Lama di sangue | Sì, contro il bersaglio (non contro la fonte) |
+| Assorbire | Sì |
+| Contrattacco della Parata | Sì |
+| Attacchi dei nemici | Sì |
+| Emorragia | No, colpisce sempre |
+| Scudo di cristallo | No, non è un attacco |
+| Danno da Ferita a inizio turno | No, colpisce sempre |
+
+### Regola unica per i colpi mancati
+Se un'azione manca: il costo in Linfa viene pagato comunque, e l'azione non ha **nessun** altro effetto. Quindi:
+- Stocco mancato: nessuna Ferita applicata.
+- Lama di sangue mancata: le Ferite della fonte **non** vengono consumate.
+- Assorbire mancato: nessuna Linfa né PV recuperati.
+- Contrattacco mancato: nessuna Ferita applicata. La riduzione dei danni della Parata resta comunque attiva.
+
+## 6. Tag nemico: creatura dello squarcio (`tag: squarcio`)
+
+I nemici con questo tag sono contenitori di linfa rubata.
+- Assorbire: danno ×2. La Linfa recuperata è pari al danno inflitto (già raddoppiato): in totale ×2, non ×4.
+- Ferita: massimo 5 cariche invece di 3.
+
+## 7. Abilità
+
+### 7.1 Stocco (`stocco`) — attacco base
+| Campo | Valore |
+| --- | --- |
+| Costo | 0 Linfa |
+| Bersaglio | Un nemico |
+| Potenza | 1.0 |
+| Effetto | Applica 1 carica di Ferita al bersaglio |
+
+### 7.2 Lama di sangue (`lama_di_sangue`)
+| Campo | Valore |
+| --- | --- |
+| Costo | 15 Linfa |
+| Requisito | Esiste almeno un nemico con Ferita ≥ 1 |
+| Selezione | Il giocatore sceglie due cose: la **fonte** (un nemico con Ferita) e il **bersaglio** (qualsiasi nemico, anche la fonte stessa) |
+| Potenza | 1.5 + 0.3 × cariche di Ferita della fonte |
+| Effetto | Azzera tutte le cariche di Ferita della fonte, poi infligge il danno al bersaglio |
+
+Lore: il sangue uscito da un corpo diventa una lama cristallizzata che Liv può scagliare contro chiunque.
+
+### 7.3 Assorbire (`assorbire`)
+| Campo | Valore |
+| --- | --- |
+| Costo | 0 Linfa |
+| Requisito | Il bersaglio ha Ferita ≥ 1 |
+| Bersaglio | Un nemico |
+| Potenza | 0.6 |
+| Effetto 1 | Liv recupera Linfa pari al danno inflitto |
+| Effetto 2 | Liv recupera PV pari al 25% del danno inflitto (arrotondato per difetto) |
+| Bonus squarcio | Contro `tag: squarcio`: danno ×2; la Linfa recuperata resta pari al danno inflitto (quindi raddoppia con lui, totale ×2) |
+| Eccesso | La Linfa oltre `linfa_max` va in `eccesso_linfa` (vedi 3.3) |
+
+Non consuma le cariche di Ferita.
+
+### 7.4 Parata (`parata`)
+| Campo | Valore |
+| --- | --- |
+| Costo | 5 Linfa |
+| Bersaglio | Liv stessa |
+| Durata | Fino all'inizio del turno successivo di Liv |
+| Effetto 1 | Tutti i danni subiti da Liv sono dimezzati (arrotondati per difetto, minimo 1: vedi 5ter) |
+| Effetto 2 | Se Liv è colpita da un attacco in mischia: contrattacca subito l'attaccante con potenza 0.5 e gli applica 1 carica di Ferita |
+
+- Il contrattacco scatta una volta per ogni attacco in mischia ricevuto.
+- Gli attacchi a distanza e di linfa vengono dimezzati ma non provocano contrattacco.
+- Ogni attacco nemico deve avere un campo `tipo: mischia | distanza | linfa`. A schermo il tipo `linfa` si chiama "Linfa". La parola "magia" non si usa, né nei dati né nei testi.
+
+## 7bis. Abilità sbloccabili con la crescita
+
+Ogni abilità ha un campo `sblocco` con due opzioni: un livello (`livello_suggerito`) oppure un evento di storia (`evento_storia`, ID da definire). Il gioco deve supportare entrambe. Se sono indicati tutti e due, **basta uno dei due**.
+
+### 7.5 Scudo di cristallo (`scudo_cristallo`)
+| Campo | Valore |
+| --- | --- |
+| Sblocco | Livello suggerito 5 |
+| Costo | 10 Linfa |
+| Requisito | Esiste almeno un nemico con Ferita ≥ 1 |
+| Selezione | Il giocatore sceglie la **fonte** (un nemico con Ferita) |
+| Effetto 1 | Azzera tutte le cariche di Ferita della fonte |
+| Effetto 2 | Liv ottiene uno scudo che assorbe danni pari a 20 + 15 × cariche consumate |
+| Durata | Contatore che parte da 3 all'uso; scende di 1 all'inizio di ogni turno successivo di Liv; a 0 lo scudo sparisce. Sparisce anche se il suo valore arriva a 0 |
+
+- Lo scudo assorbe i danni prima dei PV e prima della riduzione della Parata (applicare la Parata al danno, poi sottrarre dallo scudo).
+- Un nuovo Scudo di cristallo sostituisce quello attivo, non si somma.
+- Lore: il sangue del nemico si cristallizza attorno a Liv come un'armatura.
+
+### 7.6 Emorragia (`emorragia`)
+| Campo | Valore |
+| --- | --- |
+| Sblocco | Livello suggerito 10 |
+| Costo | 35 Linfa |
+| Requisito | Esiste almeno un nemico con Ferita ≥ 1 |
+| Bersaglio | Tutti i nemici con Ferita ≥ 1 |
+| Potenza | Per ogni bersaglio: 0.8 + 0.4 × le sue cariche di Ferita |
+| Effetto | Ogni bersaglio subisce il proprio danno, poi tutte le sue Ferite vengono azzerate |
+
+- I nemici senza Ferita non vengono colpiti.
+- Lore: Liv fa esplodere verso l'esterno il sangue di ogni ferita aperta sul campo.
+
+## 7ter. Nemici segnaposto
+Finché Francesco non definisce i nemici veri, i dati dei nemici usano valori marcati `[SEGNAPOSTO]`:
+- nemici base: livello uguale a quello di Liv nella zona, `precisione` 2, `armatura` 3;
+- creature dello squarcio: `precisione` 3, `armatura` 1.
+
+## 8. Dati di esempio (JSON)
+
+```json
+{
+  "liv": {
+    "hp_max": 220, "atk": 30, "def": 10, "spd": 40,
+    "precisione": 4, "armatura": 2,
+    "linfa_max": 100, "linfa_start": 50
+  },
+  "tiro_per_colpire": {
+    "dado": 20, "soglia_base": 10,
+    "soglia_min": 2, "soglia_max": 20,
+    "diff_livello_max": 5,
+    "critico_naturale": 20, "mancato_naturale": 1, "moltiplicatore_critico": 2
+  },
+  "equip_esempio": {
+    "stocco_base": { "bonus_precisione": 1, "bonus_armatura": 0 }
+  },
+  "passive": {
+    "flusso_oblio": { "linfa_per_turno": 5, "attivo": true }
+  },
+  "stati": {
+    "ferita": {
+      "cariche_max": 3, "cariche_max_squarcio": 5,
+      "danno_percentuale_hp_max": 0.03, "ignora_difesa": true
+    }
+  },
+  "abilita": {
+    "stocco":         { "costo": 0,  "potenza": 1.0, "applica_ferita": 1 },
+    "lama_di_sangue": { "costo": 15, "potenza_base": 1.5, "potenza_per_carica": 0.3 },
+    "assorbire":      { "costo": 0,  "potenza": 0.6, "cura_percentuale": 0.25, "molt_squarcio": 2 },
+    "parata":         { "costo": 5,  "riduzione_danni": 0.5, "potenza_contrattacco": 0.5, "applica_ferita": 1 },
+    "scudo_cristallo": { "costo": 10, "scudo_base": 20, "scudo_per_carica": 15, "durata_turni": 3,
+                         "sblocco": { "livello_suggerito": 5, "evento_storia": null } },
+    "emorragia":       { "costo": 35, "potenza_base": 0.8, "potenza_per_carica": 0.4,
+                         "sblocco": { "livello_suggerito": 10, "evento_storia": null } }
+  },
+  "squarcio": { "eccesso_per_punto": 10 }
+}
+```
+
+## 9. Criteri di verifica (test)
+
+1. Stocco su un nemico con 3 Ferite (nemico normale): le cariche restano 3.
+2. Stocco su una creatura dello squarcio con 3 Ferite: le cariche diventano 4.
+3. Lama di sangue con fonte a 3 Ferite: potenza = 1.5 + 0.9 = 2.4; la fonte torna a 0 Ferite.
+4. Assorbire su un nemico senza Ferita: non selezionabile.
+5. Liv con 95 Linfa usa Assorbire e recupera 20: Linfa = 100, `eccesso_linfa` = 15, `squarcio` +1, `eccesso_linfa` = 5.
+6. Parata attiva, attacco in mischia da 40: Liv subisce 20, l'attaccante subisce il contrattacco e ottiene 1 Ferita.
+7. Con `flusso_oblio_attivo = false`: nessuna Linfa a inizio turno.
+8. Il danno minimo di qualsiasi attacco è sempre 1.
+9. Scudo di cristallo con fonte a 2 Ferite: scudo = 20 + 30 = 50; la fonte torna a 0 Ferite.
+10. Scudo da 50 con Parata attiva, attacco da 40: danno dimezzato a 20, lo scudo scende a 30, PV invariati.
+11. Emorragia con nemico A a 3 Ferite, nemico B a 1 Ferita, nemico C a 0: A subisce potenza 2.0, B potenza 1.2, C nessun danno; A e B tornano a 0 Ferite.
+12. Abilità con `sblocco` non soddisfatto: non compare nel menu.
+13. Liv (livello 3, precisione 4, nessun equip) attacca un nemico livello 3 con armatura 3: soglia = 10 + 3 + 0 − 4 = 9.
+14. Stesso attacco contro un nemico livello 10: diff_livello limitata a +5, soglia = 14.
+15. Soglia calcolata 0: viene portata a 2. Soglia calcolata 25: viene portata a 20.
+16. Tiro 1 con soglia 2: mancato. Tiro 20 con soglia 20: critico, danno ×2.
+17. Lama di sangue mancata con fonte a 3 Ferite: 15 Linfa spese, la fonte resta a 3 Ferite, nessun danno.
+18. Emorragia e danno da Ferita non eseguono mai il tiro.
+19. Parata attiva, contrattacco mancato: il danno subito da Liv resta dimezzato, nessuna Ferita applicata all'attaccante.
+
+### Criteri aggiunti dalle decisioni del 04/12/2026
+20. Parata attiva, colpo da 1: Liv subisce 1, non 0.
+21. Critico da 40 con Parata e Scudo da 50: 40 ×2 = 80, ÷2 = 40, lo scudo scende a 10, PV invariati.
+22. Assorbire critico contro una creatura dello squarcio: danno = base ×2 (squarcio) ×2 (critico); Linfa recuperata = quel danno; PV recuperati = 25% di quel danno.
+23. Scudo di cristallo usato: contatore 3; dopo tre inizi di turno di Liv lo scudo non c'è più.
+24. Abilità con sia livello sia evento: si sblocca se è soddisfatto uno dei due.
+25. Attacco nemico di tipo `linfa` con Parata attiva: dimezzato, nessun contrattacco.
+
+## 10. Registro delle decisioni
+| Data | Decisione |
+| --- | --- |
+| 04/12/2026 | Assorbire contro creature dello squarcio: totale ×2 (Linfa = danno inflitto già raddoppiato). |
+| 04/12/2026 | Danno minimo 1 anche dopo la Parata. |
+| 04/12/2026 | Ordine del calcolo: base → critico → Parata → minimo 1 → Scudo → PV. |
+| 04/12/2026 | Assorbire critico raddoppia anche Linfa e PV recuperati. |
+| 04/12/2026 | Turni a carica stile FFX, tempo fermo durante la scelta, ordine dei prossimi turni a schermo. |
+| 04/12/2026 | Scudo di cristallo: contatore da 3, scende all'inizio di ogni turno successivo di Liv. |
+| 04/12/2026 | Sblocco: basta livello oppure evento. |
+| 04/12/2026 | Liv inizia senza equipaggiamento; lo stocco arriva nella scena 0.4. |
+| 04/12/2026 | Nemici: valori segnaposto (vedi 7ter). |
+| 04/12/2026 | Tipo di attacco `magia` rinominato `linfa`; a schermo "Linfa". |
