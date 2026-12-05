@@ -192,6 +192,17 @@ I nemici con questo tag sono contenitori di linfa rubata.
 ### 6bis. Tag nemico: boss (`tag: boss`)
 - Ferita: subisce metà del danno da Ferita (arrotondato per difetto, minimo 1).
 
+### 6ter. Scontri a esito obbligato
+Uno scontro che il giocatore non può vincere e che fa proseguire la storia anche in sconfitta (classico dei vecchi FF). Si dichiara nella scena scriptata che lo avvia (`public/data/scene.json`, comando `combattimento` con `obbligato`).
+- I nemici non scendono mai sotto 1 PV (né con i colpi né con le Ferite).
+- Come finisce (`obbligato.fine`):
+  - `pv_zero` (**predefinito**, se non è scritto): finisce quando Liv arriva a 0 PV.
+  - `turni`: Liv non scende sotto 1 PV; lo scontro finisce dopo `turni` azioni di Liv.
+  - `primo`: finisce alla prima delle due cose (Liv a 0 PV oppure `turni` azioni di Liv).
+- Esito: `sconfitta` (Liv a 0 PV) oppure `interrotto` (turni scaduti). La scena può proseguire in modo diverso secondo l'esito.
+- Niente game over e niente esperienza. Se Liv è arrivata a 0 PV, torna a PV pieni; se lo scontro è stato interrotto, i PV restano quelli che ha. `[DA CONFERMARE con Francesco]`
+- Assorbire su un nemico a 1 PV non toglie PV, quindi non dà Linfa.
+
 ## 7. Abilità
 
 ### 7.1 Stocco (`stocco`) — attacco base
@@ -371,6 +382,14 @@ PV, ATK e DIF sono segnaposto per tipo di nemico, marcati `[SEGNAPOSTO]`, finch�
 43. Assorbire su un nemico con 1 Ferita: effetto calcolato normalmente, poi il nemico resta con 0 cariche.
 44. Boss con 3 Ferite da Liv con ATK 30: 9 danni per turno.
 
+### Criteri aggiunti con la Fase 2 (scontri a esito obbligato, 05/12/2026)
+45. Senza `fine`, uno scontro obbligato finisce a 0 PV di Liv.
+46. In uno scontro obbligato i nemici non scendono sotto 1 PV, nemmeno con le Ferite: il giocatore non può vincere.
+47. `pv_zero`: quando Liv arriva a 0 PV lo scontro finisce in sconfitta.
+48. `turni`: Liv non scende sotto 1 PV; dopo N azioni di Liv lo scontro finisce come interrotto.
+49. `primo`: finisce alla prima delle due condizioni.
+50. `turni` e `primo` senza un numero di turni ≥ 1 sono un errore nei dati.
+
 ## 10. Registro delle decisioni
 | Data | Decisione |
 | --- | --- |
@@ -393,3 +412,4 @@ PV, ATK e DIF sono segnaposto per tipo di nemico, marcati `[SEGNAPOSTO]`, finch�
 | 05/12/2026 | I PV restano tra uno scontro e l'altro; il riposo li ricarica. A 0 PV: game over e ritorno all'ultimo salvataggio. |
 | 05/12/2026 | Tetti totali con l'equipaggiamento: Precisione 12, Armatura 9 (sopra i tetti dei punti, 10 e 7). |
 | 05/12/2026 | Ferita: danno per carica 20% dell'ATK di Liv (non più 3% dei PV), durata 3 turni rinnovata da ogni nuova carica; Assorbire consuma 1 carica; tag `boss` con metà del danno da Ferita. |
+| 05/12/2026 | Scontri a esito obbligato: nei dati si sceglie se finiscono a 0 PV di Liv, dopo N turni o alla prima delle due; predefinito a 0 PV (sezione 6ter). |

@@ -1,0 +1,8 @@
+{
+  "_nota": "Elenco delle mappe di Tiled (public/mappe/) e punto d'inizio di una partita nuova. Il nome compare sullo schermo entrando nella mappa.",
+  "mappe": {
+    "prova_esterno": { "file": "mappe/prova_esterno.tmj", "nome": "Mappa di prova · esterno" },
+    "prova_interno": { "file": "mappe/prova_interno.tmj", "nome": "Mappa di prova · interno" }
+  },
+  "inizio": { "mappa": "prova_esterno", "partenza": "inizio" }
+}

@@ -1,0 +1,449 @@
+{
+ "compressionlevel": -1,
+ "width": 12,
+ "height": 9,
+ "tilewidth": 32,
+ "tileheight": 32,
+ "infinite": false,
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "tiledversion": "1.10.2",
+ "version": "1.10",
+ "type": "map",
+ "nextlayerid": 4,
+ "nextobjectid": 5,
+ "properties": [
+  {
+   "name": "musica",
+   "type": "string",
+   "value": "prova_quiete"
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "terreno",
+   "type": "tilelayer",
+   "width": 12,
+   "height": 9,
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "data": [
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    16,
+    16,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    16,
+    16,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    16,
+    16,
+    4,
+    4,
+    4,
+    12,
+    12,
+    12,
+    12,
+    4,
+    4,
+    4,
+    16,
+    16,
+    4,
+    4,
+    4,
+    12,
+    12,
+    12,
+    12,
+    4,
+    4,
+    4,
+    16,
+    16,
+    4,
+    4,
+    4,
+    12,
+    12,
+    12,
+    12,
+    4,
+    4,
+    4,
+    16,
+    16,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    16,
+    16,
+    15,
+    15,
+    15,
+    15,
+    15,
+    11,
+    15,
+    15,
+    15,
+    15,
+    16
+   ]
+  },
+  {
+   "id": 2,
+   "name": "sopra",
+   "type": "tilelayer",
+   "width": 12,
+   "height": 9,
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "data": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": 3,
+   "name": "oggetti",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "objects": [
+    {
+     "id": 1,
+     "name": "ingresso",
+     "type": "partenza",
+     "x": 208,
+     "y": 244,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 2,
+     "name": "porta",
+     "type": "uscita",
+     "x": 194,
+     "y": 268,
+     "width": 28,
+     "height": 20,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "mappa",
+       "type": "string",
+       "value": "prova_esterno"
+      },
+      {
+       "name": "partenza",
+       "type": "string",
+       "value": "dalla_casa"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "libro_prova",
+     "type": "libro",
+     "x": 304,
+     "y": 116,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "libro_prova"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "giaciglio",
+     "type": "riposo",
+     "x": 68,
+     "y": 100,
+     "width": 40,
+     "height": 32,
+     "rotation": 0,
+     "visible": true
+    }
+   ]
+  }
+ ],
+ "tilesets": [
+  {
+   "columns": 8,
+   "firstgid": 1,
+   "image": "../grafica/tileset_prova.png",
+   "imageheight": 64,
+   "imagewidth": 256,
+   "margin": 0,
+   "name": "prova",
+   "spacing": 0,
+   "tilecount": 16,
+   "tileheight": 32,
+   "tilewidth": 32,
+   "tiles": [
+    {
+     "id": 4,
+     "properties": [
+      {
+       "name": "collisione",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "properties": [
+      {
+       "name": "collisione",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "properties": [
+      {
+       "name": "collisione",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "properties": [
+      {
+       "name": "collisione",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "properties": [
+      {
+       "name": "collisione",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "properties": [
+      {
+       "name": "collisione",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 13,
+     "properties": [
+      {
+       "name": "collisione",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 14,
+     "properties": [
+      {
+       "name": "collisione",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 15,
+     "properties": [
+      {
+       "name": "collisione",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

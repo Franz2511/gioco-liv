@@ -82,6 +82,17 @@ export const ANIMAZIONE = {
   avviso: 1600,              // messaggi come "Punti insufficienti": compaiono e svaniscono
   avviso_squarci: 5000,      // "Gli squarci aumentano"
   passo_eventi: 420,         // pausa tra un evento di combattimento e il successivo
+  testo_carattere: 22,       // dialoghi: una lettera ogni 22 ms
+  nome_mappa: 2600,          // il nome della mappa resta a schermo, poi svanisce
+  passo_camminata: 150,      // cambio di fotogramma mentre si cammina
+} as const;
+
+/** Esplorazione: misure in pixel del mondo. */
+export const ESPLORAZIONE = {
+  velocita: 96,              // pixel del mondo al secondo (3 tile al secondo)
+  distanza_interazione: 18,  // quanto davanti a Liv si cerca qualcosa con cui interagire
+  raggio_interazione: 16,
+  corpo: { larghezza: 16, altezza: 10 }, // area dei piedi che urta i muri
 } as const;
 
 /**

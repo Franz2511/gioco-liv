@@ -1,6 +1,6 @@
 import type { KitLiv } from '../dati';
 import { esitoTiro, soglia } from './tiro';
-import type { AttaccoNemico, Battaglia, Combattente, Dado, Equipaggiamento, Esito, Evento, IdAbilita, Liv, Nemico, Progressi, TipoAttacco } from './tipi';
+import type { AttaccoNemico, Battaglia, ObbligatoRisolto, Combattente, Dado, Equipaggiamento, Esito, Evento, IdAbilita, Liv, Nemico, Progressi, TipoAttacco } from './tipi';
 import { ORDINE_ABILITA } from './tipi';
 
 /* =====================================================================================
@@ -42,7 +42,24 @@ export interface OpzioniBattaglia {
   tetti_liv?: { precisione?: number; armatura?: number };
   eventi_storia?: Iterable<string>;
   progressi?: Progressi;
+  /** Scontro a esito obbligato (il giocatore non può vincere). Senza: scontro normale. */
+  obbligato?: Obbligato;
   dado: Dado;
+}
+
+/**
+ * Come finisce uno scontro a esito obbligato (decisione del 05/12/2026). I nemici non scendono mai sotto 1 PV.
+ * - pv_zero (predefinito): finisce quando Liv arriva a 0 PV.
+ * - turni: Liv non scende sotto 1 PV; finisce dopo `turni` azioni di Liv.
+ * - primo: finisce alla prima delle due cose.
+ */
+export interface Obbligato { fine?: 'pv_zero' | 'turni' | 'primo'; turni?: number }
+
+export function risolviObbligato(o: Obbligato): ObbligatoRisolto {
+  const fine = o.fine ?? 'pv_zero';
+  if (fine !== 'pv_zero' && !(Number.isInteger(o.turni) && (o.turni as number) >= 1))
+    throw new Error(`Scontro obbligato "${fine}": serve un numero di turni intero e positivo`);
+  return { fine, turni: fine === 'pv_zero' ? null : (o.turni as number) };
 }
 
 export interface OpzioniLiv {
@@ -75,7 +92,8 @@ export function creaBattaglia(kit: KitLiv, nemici: { chiave: string; dati: DatiN
     const k = visti.get(n.nome) ?? 0; visti.set(n.nome, k + 1); n.nome = `${n.nome} ${'ABCDEFGH'[k]}`;
   }
   return { kit, liv, nemici: lista, progressi: o.progressi ?? { squarcio: 0, eccesso_linfa: 0 },
-    eventi_storia: new Set(o.eventi_storia ?? []), dado: o.dado, fine: null };
+    eventi_storia: new Set(o.eventi_storia ?? []), dado: o.dado, fine: null,
+    obbligato: o.obbligato ? risolviObbligato(o.obbligato) : null, turni_liv: 0 };
 }
 
 // ---------------------------------------------------------------- utilità
@@ -131,10 +149,16 @@ function tira(b: Battaglia, da: Combattente, a: Combattente, ev: Evento[]): Esit
   return e;
 }
 
-function colpisciNemico(n: Nemico, valore: number, critico: boolean, ev: Evento[], potenza?: number) {
-  n.hp = Math.max(0, n.hp - valore);
+/** PV minimi di un nemico: negli scontri a esito obbligato i nemici non scendono sotto 1. */
+const pvMinimiNemico = (b: Battaglia) => (b.obbligato ? 1 : 0);
+
+/** Toglie PV al nemico e restituisce quanti ne ha tolti davvero. */
+function colpisciNemico(b: Battaglia, n: Nemico, valore: number, critico: boolean, ev: Evento[], potenza?: number): number {
+  const prima = n.hp;
+  n.hp = Math.max(pvMinimiNemico(b), n.hp - valore);
   ev.push({ t: 'danno', a: n.id, valore, critico, ...(potenza !== undefined ? { potenza } : {}) });
   if (n.hp === 0) { azzeraFerite(n); ev.push({ t: 'sconfitto', chi: n.id }); }
+  return prima - n.hp;
 }
 
 /** La linfa oltre il massimo non si perde: diventa eccesso, e ogni 10 punti lo squarcio cresce (nascosto). */
@@ -221,7 +245,7 @@ export function usaAbilita(b: Battaglia, id: IdAbilita, s: Scelta = {}): Evento[
     const e = tira(b, L, n, ev);
     if (e !== 'mancato') {
       const crit = e === 'critico';
-      colpisciNemico(n, dannoBase(a.potenza, L.atk, n.def) * (crit ? molt(b) : 1), crit, ev);
+      colpisciNemico(b, n, dannoBase(a.potenza, L.atk, n.def) * (crit ? molt(b) : 1), crit, ev);
       aggiungiFerite(b, n, a.applica_ferita, L.atk, ev);
     }
   } else if (id === 'assorbire') {
@@ -231,8 +255,7 @@ export function usaAbilita(b: Battaglia, id: IdAbilita, s: Scelta = {}): Evento[
       const crit = e === 'critico';
       const valore = dannoBase(a.potenza, L.atk, n.def) * (isSquarcio(n) ? a.molt_squarcio : 1) * (crit ? molt(b) : 1);
       // danno inflitto: non supera i PV che il bersaglio aveva ancora (decisione del 05/12/2026)
-      const inflitto = Math.min(valore, n.hp);
-      colpisciNemico(n, valore, crit, ev);
+      const inflitto = colpisciNemico(b, n, valore, crit, ev);
       // Linfa = danno inflitto (già moltiplicato per squarcio e critico); PV = 25% del danno inflitto
       const entrata = guadagnaLinfa(b, inflitto, ev);
       ev.push({ t: 'linfa', valore: inflitto, entrata });
@@ -255,7 +278,7 @@ export function usaAbilita(b: Battaglia, id: IdAbilita, s: Scelta = {}): Evento[
       azzeraFerite(f);
       ev.push({ t: 'consuma_ferite', a: f.id, cariche });
       const crit = e === 'critico';
-      colpisciNemico(n, dannoBase(potenza, L.atk, n.def) * (crit ? molt(b) : 1), crit, ev, potenza);
+      colpisciNemico(b, n, dannoBase(potenza, L.atk, n.def) * (crit ? molt(b) : 1), crit, ev, potenza);
     }
   } else if (id === 'parata') {
     L.parata = true;
@@ -272,13 +295,21 @@ export function usaAbilita(b: Battaglia, id: IdAbilita, s: Scelta = {}): Evento[
     for (const n of feriti(b)) { // nessun tiro: colpisce sempre
       const potenza = arrotonda(a.potenza_base + a.potenza_per_carica * n.ferite);
       const cariche = n.ferite;
-      colpisciNemico(n, dannoBase(potenza, L.atk, n.def), false, ev, potenza);
+      colpisciNemico(b, n, dannoBase(potenza, L.atk, n.def), false, ev, potenza);
       azzeraFerite(n);
       ev.push({ t: 'consuma_ferite', a: n.id, cariche });
     }
   }
   controllaFine(b);
+  contaTurnoLiv(b);
   return ev;
+}
+
+/** Scontro a esito obbligato con limite di turni: finisce dopo l'N-esima azione di Liv. */
+function contaTurnoLiv(b: Battaglia) {
+  b.turni_liv += 1;
+  const o = b.obbligato;
+  if (!b.fine && o && o.fine !== 'pv_zero' && o.turni != null && b.turni_liv >= o.turni) b.fine = 'interrotto';
 }
 
 const molt = (b: Battaglia) => b.kit.tiro_per_colpire.moltiplicatore_critico;
@@ -303,7 +334,8 @@ export function colpisciLiv(b: Battaglia, base: number, critico: boolean, ev: Ev
     d -= assorbito;
     if (L.scudo.valore <= 0) { L.scudo = null; ev.push({ t: 'scudo_rotto' }); }
   }
-  L.hp = Math.max(0, L.hp - d);
+  // scontro obbligato "a turni": Liv non cade, lo scontro finisce allo scadere dei turni
+  L.hp = Math.max(b.obbligato?.fine === 'turni' ? 1 : 0, L.hp - d);
   ev.push({ t: 'danno', a: 'liv', valore: d, critico, assorbito_scudo: assorbito, parata: L.parata });
   if (L.hp === 0) ev.push({ t: 'sconfitto', chi: 'liv' });
   return d;
@@ -330,7 +362,7 @@ function contrattacco(b: Battaglia, n: Nemico, tipo: TipoAttacco, ev: Evento[]) 
   const e = tira(b, L, n, ev);
   if (e === 'mancato') return; // nessuna Ferita; la riduzione della Parata resta
   const crit = e === 'critico';
-  colpisciNemico(n, dannoBase(P.potenza_contrattacco, L.atk, n.def) * (crit ? molt(b) : 1), crit, ev);
+  colpisciNemico(b, n, dannoBase(P.potenza_contrattacco, L.atk, n.def) * (crit ? molt(b) : 1), crit, ev);
   aggiungiFerite(b, n, P.applica_ferita, L.atk, ev);
 }
 
@@ -393,7 +425,7 @@ export function inizioTurno(b: Battaglia, c: Combattente): Evento[] {
     if (n.ferite > 0 && n.hp > 0) {
       const cariche = n.ferite;
       const valore = dannoFerita(b, n);
-      n.hp = Math.max(0, n.hp - valore);
+      n.hp = Math.max(pvMinimiNemico(b), n.hp - valore);
       ev.push({ t: 'sanguina', a: n.id, valore, cariche });
       if (n.hp === 0) { azzeraFerite(n); ev.push({ t: 'sconfitto', chi: n.id }); }
       else {

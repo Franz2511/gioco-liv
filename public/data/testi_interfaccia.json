@@ -1,0 +1,38 @@
+{
+  "_nota": "Testi dell'interfaccia di esplorazione: menu, libri, riposo, aiuti. Non contengono storia.",
+  "menu": {
+    "titolo": "Menu",
+    "libri": "Libri",
+    "crescita": "Crescita",
+    "arena": "Arena di prova",
+    "chiudi": "Riprendi",
+    "liv_titolo": "Liv · Lv {livello}",
+    "pv": "PV  {a} / {b}",
+    "linfa": "Linfa  {a} / {b}",
+    "esperienza": "Esperienza  {a} / {b}",
+    "esperienza_max": "Livello massimo",
+    "punti": "Punti da spendere  {n}"
+  },
+  "libri": {
+    "trovato": "Hai trovato un libro",
+    "aggiunto": "Aggiunto all'archivio dei libri",
+    "archivio": "Archivio dei libri",
+    "vuoto": "Ancora nessun libro.",
+    "autore_ignoto": "autore ignoto",
+    "pagina": "{n} / {tot}",
+    "aiuto_lettura": "← → sfoglia · Esc chiude",
+    "aiuto_archivio": "↑ ↓ scegli · Invio leggi · Esc indietro"
+  },
+  "riposo": {
+    "chiedi": "Riposare qui? La partita verrà salvata.",
+    "si": "Riposa",
+    "no": "Non ora",
+    "fatto": "Hai riposato. Partita salvata.",
+    "non_salvato": "Hai riposato, ma il browser non permette di salvare."
+  },
+  "dialogo": {
+    "narratore": ""
+  },
+  "aiuto_mappa": "Frecce o WASD muovi · Invio/Z parla e raccogli · Esc menu",
+  "game_over": "Partita ripresa dall'ultimo salvataggio."
+}

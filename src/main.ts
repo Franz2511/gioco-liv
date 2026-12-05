@@ -8,13 +8,15 @@ import { SCHERMO, COLORE } from './tema';
 import { ScenaAvvio } from './scenes/ScenaAvvio';
 import { ScenaArena } from './scenes/ScenaArena';
 import { ScenaCrescita } from './scenes/ScenaCrescita';
+import { ScenaMappa } from './scenes/ScenaMappa';
+import { ScenaInterfaccia } from './scenes/ScenaInterfaccia';
 
 /*
  * Tela a 1920×1080: l'interfaccia è nitida a questa risoluzione.
  * La pixel art del mondo usa il filtro nearest (impostato texture per texture dal manifest)
  * e si ingrandisce per multipli interi (tema: PIXEL.scala).
  */
-new Phaser.Game({
+const gioco = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'gioco',
   width: SCHERMO.larghezza,
@@ -24,5 +26,10 @@ new Phaser.Game({
   pixelArt: false,
   roundPixels: true,
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [ScenaAvvio, ScenaArena, ScenaCrescita],
+  physics: { default: 'arcade', arcade: { debug: false } },
+  // l'ordine conta: l'interfaccia è disegnata sopra la mappa
+  scene: [ScenaAvvio, ScenaMappa, ScenaArena, ScenaCrescita, ScenaInterfaccia],
 });
+
+// per le prove automatiche nel browser (nessun effetto sul gioco)
+(window as unknown as { gioco: Phaser.Game }).gioco = gioco;

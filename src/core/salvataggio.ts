@@ -7,7 +7,7 @@ import { problemiScheda, schedaNuova, type SchedaLiv } from './crescita';
  * il contatore nascosto `squarcio` (mai mostrato al giocatore), l'eccesso di linfa
  * e i flag di storia (che serviranno anche a sbloccare le abilità).
  */
-export const VERSIONE_SALVATAGGIO = 2; // 2: aggiunta la scheda di Liv (livello, esperienza, punti)
+export const VERSIONE_SALVATAGGIO = 3; // 2: scheda di Liv (livello, esperienza, punti) · 3: posizione sulla mappa e libri
 export const CHIAVE_PREDEFINITA = 'gioco_liv_salvataggio_1';
 
 export type ValoreFlag = boolean | number | string;
@@ -20,7 +20,13 @@ export interface DatiSalvataggio {
   eccesso_linfa: number;
   flag: Record<string, ValoreFlag>;
   liv: SchedaLiv;
+  /** dove si trova Liv; null: partita nuova, si parte dall'inizio indicato in mappe.json */
+  posizione: Posizione | null;
+  /** archivio dei libri del mondo, nell'ordine in cui sono stati trovati */
+  libri: string[];
 }
+
+export interface Posizione { mappa: string; x: number; y: number; direzione: 'giu' | 'su' | 'sinistra' | 'destra' }
 
 export type EsitoCaricamento =
   | 'nuovo'            // nessun salvataggio: partita nuova
@@ -30,7 +36,7 @@ export type EsitoCaricamento =
 
 export function salvataggioNuovo(adesso: Date = new Date()): DatiSalvataggio {
   const t = adesso.toISOString();
-  return { versione: VERSIONE_SALVATAGGIO, creato: t, aggiornato: t, squarcio: 0, eccesso_linfa: 0, flag: {}, liv: schedaNuova() };
+  return { versione: VERSIONE_SALVATAGGIO, creato: t, aggiornato: t, squarcio: 0, eccesso_linfa: 0, flag: {}, liv: schedaNuova(), posizione: null, libri: [] };
 }
 
 const intero = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
@@ -49,6 +55,12 @@ export function problemiSalvataggio(d: unknown): string[] {
   else for (const [k, v] of Object.entries(o.flag as object))
     if (!['boolean', 'number', 'string'].includes(typeof v)) p.push(`flag "${k}" non valido`);
   p.push(...problemiScheda(o.liv));
+  if (!Array.isArray(o.libri) || !o.libri.every((x) => typeof x === 'string')) p.push('libri non validi');
+  if (o.posizione !== null) {
+    const q = o.posizione as Record<string, unknown> | undefined;
+    if (!q || typeof q.mappa !== 'string' || typeof q.x !== 'number' || typeof q.y !== 'number'
+        || !['giu', 'su', 'sinistra', 'destra'].includes(q.direzione as string)) p.push('posizione non valida');
+  }
   return p;
 }
 
@@ -56,6 +68,7 @@ export function problemiSalvataggio(d: unknown): string[] {
 export function migra(o: Record<string, unknown>): Record<string, unknown> {
   const m = { ...o };
   if (m.versione === 1) { m.liv = schedaNuova(); m.versione = 2; }
+  if (m.versione === 2) { m.posizione = null; m.libri = []; m.versione = 3; }
   return m;
 }
 

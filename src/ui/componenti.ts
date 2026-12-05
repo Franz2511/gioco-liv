@@ -162,5 +162,6 @@ export function vaiA(scene: Phaser.Scene, chiave: string, dati?: object) {
   scene.input.keyboard?.removeAllListeners();
   cam.resetFX(); // se la dissolvenza d'ingresso è ancora in corso, si parte comunque
   cam.fadeOut(ANIMAZIONE.dissolvenza, 0, 0, 0);
-  cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => scene.scene.start(chiave, dati));
+  // sempre un oggetto: senza dati Phaser riuserebbe quelli dell'avvio precedente della scena
+  cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => scene.scene.start(chiave, dati ?? {}));
 }

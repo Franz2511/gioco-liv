@@ -1,4 +1,5 @@
 import type { KitLiv } from './dati';
+import { statistiche, type DatiCrescita, type SchedaLiv } from './crescita';
 
 /* Riposo (punti di salvataggio, casa lunga, locande) e Linfa che resta tra un combattimento e l'altro. */
 
@@ -22,4 +23,14 @@ export function linfaDiPartenza(kit: KitLiv, salvata: number | null, linfaMax: n
 export function flussoAttivo(kit: KitLiv, flag: Record<string, unknown>): boolean {
   const v = flag.flusso_oblio_attivo;
   return typeof v === 'boolean' ? v : kit.passive.flusso_oblio.attivo;
+}
+
+/** Riposo fuori dal combattimento, sulla scheda di Liv nella partita. */
+export function riposaScheda(kit: KitLiv, cr: DatiCrescita, s: SchedaLiv, flusso: boolean): void {
+  const st = statistiche(kit, cr, s);
+  const r = { hp: s.hp ?? st.hp_max, hp_max: st.hp_max, linfa: linfaDiPartenza(kit, s.linfa, st.linfa_max), linfa_max: st.linfa_max };
+  riposa(r, flusso);
+  s.hp = r.hp;
+  // senza Flusso la Linfa non cambia (se Liv non ha ancora combattuto, resta quella di partenza)
+  if (flusso || s.linfa != null) s.linfa = r.linfa;
 }

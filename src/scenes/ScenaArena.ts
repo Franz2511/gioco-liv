@@ -11,11 +11,16 @@ import {
   aggiungiEsperienza, completaNemico, espBattaglia, schedaAlLivello, statistiche, tettiTotali, type DatiCrescita,
 } from '../core/crescita';
 import { flussoAttivo, linfaDiPartenza, riposa } from '../core/riposo';
+import { eventiStoria, type EsitoScontro } from '../core/storia';
+import type { Obbligato } from '../core/combattimento/battaglia';
 import { ANIMAZIONE, COLORE, COLPO_FORTE, CONTORNO, EFFETTI, PIXEL, PV_BASSI, SCHERMO, TINTA, g, stile, type NomeColore } from '../tema';
 import { Avvisi, Barra, Cursore, entra, finestra, testo, vaiA } from '../ui/componenti';
 
 /* =====================================================================================
-   Fase 1 · Arena di prova. Grafica segnaposto (dal manifest delle risorse), interfaccia dal tema.
+   Combattimento. Due modi:
+   - arena di prova (Fase 1): tasti di prova, scontri uno dopo l'altro;
+   - storia: lanciato dalla mappa (init con "storia"), un solo scontro, poi torna alla mappa con l'esito.
+   Grafica segnaposto (dal manifest delle risorse), interfaccia dal tema.
    Il tempo dei turni avanza solo quando nessuno deve scegliere (turni a carica stile FFX).
    La partita vive in memoria: si salva solo riposando (R). Game over → ultimo salvataggio.
    ===================================================================================== */
@@ -48,7 +53,7 @@ type Stato =
   | { k: 'attesa' }
   | { k: 'menu'; idx: number }
   | { k: 'scelta'; id: IdAbilita; ruoli: ('fonte' | 'bersaglio')[]; passo: number; idx: number; scelta: Scelta }
-  | { k: 'fine'; esito: 'vittoria' | 'sconfitta' };
+  | { k: 'fine'; esito: EsitoScontro };
 
 /** Valori mostrati a schermo: seguono gli eventi uno alla volta, così barre e numeri si muovono con le animazioni. */
 interface Mostrato { hp: Record<string, number>; ferite: Record<string, number>; durata: Record<string, number>; linfa: number; parata: boolean; scudo: { valore: number; turni: number } | null }
@@ -84,7 +89,12 @@ export class ScenaArena extends Phaser.Scene {
   private avvisi!: Avvisi;
   private pannelloFine?: Phaser.GameObjects.Container;
 
+  /** Scontro lanciato dalla mappa: null nell'arena di prova. */
+  private storia: { incontro: string; obbligato?: Obbligato } | null = null;
+
   constructor() { super('arena'); }
+
+  init(d: { storia?: { incontro: string; obbligato?: Obbligato } }) { this.storia = d?.storia ?? null; }
 
   create() {
     this.kit = this.cache.json.get('kit');
@@ -112,13 +122,16 @@ export class ScenaArena extends Phaser.Scene {
     this.time.removeAllEvents();
     const scheda = this.dati.liv;
     const stat = statistiche(this.kit, this.cr, scheda);
-    const elenco = this.nemiciDati.incontri[INCONTRI[this.incontro]];
+    const elenco = this.nemiciDati.incontri[this.storia?.incontro ?? INCONTRI[this.incontro]];
     this.b = creaBattaglia(this.kit, elenco.map((chiave) => ({ chiave, dati: completaNemico(this.cr, this.nemiciDati.nemici[chiave], scheda.livello) })), {
       livello_liv: scheda.livello, stat_liv: stat, tetti_liv: tettiTotali(this.cr), dado: d20,
       // PV e Linfa non si azzerano tra uno scontro e l'altro
       hp_iniziale: scheda.hp ?? undefined,
       linfa_iniziale: linfaDiPartenza(this.kit, scheda.linfa, stat.linfa_max),
       progressi: { squarcio: this.dati.squarcio, eccesso_linfa: this.dati.eccesso_linfa },
+      // le abilità sbloccabili per evento di storia guardano i flag della partita
+      eventi_storia: eventiStoria(this.dati.flag),
+      obbligato: this.storia?.obbligato,
     });
     const L = this.b.liv;
     this.M = { hp: Object.fromEntries([L, ...this.b.nemici].map((c) => [c.id, c.hp])),
@@ -127,7 +140,7 @@ export class ScenaArena extends Phaser.Scene {
     this.disegnaCampo();
     this.liv.barraPv.imposta(L.hp / L.hp_max, false);
     this.liv.barraLf.imposta(L.linfa / L.linfa_max, false);
-    this.messaggio(this.T.arena.titolo);
+    this.messaggio(this.storia ? '' : this.T.arena.titolo);
     this.stato = { k: 'attesa' };
     this.aggiorna();
     this.time.delayedCall(500, () => this.avanza());
@@ -180,10 +193,16 @@ export class ScenaArena extends Phaser.Scene {
   }
 
   private chiudi() {
-    const esito = this.b.fine === 'vittoria' ? 'vittoria' : 'sconfitta';
+    const esito: EsitoScontro = this.b.fine ?? 'sconfitta';
     this.stato = { k: 'fine', esito };
     this.sincronizza();
     this.aggiorna();
+    // scontro a esito obbligato: niente game over né esperienza, la storia prosegue
+    if (this.b.obbligato) {
+      if (this.b.liv.hp <= 0) this.dati.liv.hp = null; // Liv non resta a 0 PV: torna in forze
+      this.time.delayedCall(1200, () => this.torna(esito));
+      return;
+    }
     const F = this.T.fine, righe: { t: string; c: NomeColore }[] = [];
     if (esito === 'vittoria') {
       const esp = espBattaglia(this.cr, this.b);
@@ -191,11 +210,32 @@ export class ScenaArena extends Phaser.Scene {
       this.registra();
       righe.push({ t: this.f('esperienza', { n: esp }), c: 'testo' });
       if (saliti) righe.push({ t: this.f('livello', { n: this.dati.liv.livello, punti: this.dati.liv.punti_liberi }), c: 'positivo' });
-      righe.push({ t: F.continua, c: 'testo_spento' });
+      righe.push({ t: this.storia ? F.continua_storia : F.continua, c: 'testo_spento' });
     } else {
       righe.push({ t: F.ritorno, c: 'testo_spento' });
     }
     this.time.delayedCall(400, () => this.mostraFine(esito === 'vittoria' ? F.vittoria : F.sconfitta, esito === 'vittoria' ? 'oro_antico' : 'pericolo', righe));
+  }
+
+  /** Fine di uno scontro della storia: si torna alla mappa, che riprende la scena con l'esito. */
+  private torna(esito: EsitoScontro) {
+    if (this.data.get('in_uscita')) return;
+    this.data.set('in_uscita', true);
+    const cam = this.cameras.main;
+    cam.fadeOut(ANIMAZIONE.dissolvenza * 2, 0, 0, 0);
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      this.scene.resume('mappa');
+      this.scene.wake('interfaccia');
+      this.game.events.emit('fine_scontro', esito);
+      this.scene.stop();
+    });
+  }
+
+  /** Game over in uno scontro della storia: si riprende dall'ultimo salvataggio, sulla mappa. */
+  private gameOver() {
+    this.partita.ricarica();
+    this.game.events.removeAllListeners('fine_scontro');
+    vaiA(this, 'mappa', { avviso: this.T.fine.ripreso });
   }
 
   private mostraFine(titolo: string, colore: NomeColore, righe: { t: string; c: NomeColore }[]) {
@@ -215,6 +255,7 @@ export class ScenaArena extends Phaser.Scene {
   private dopoFine() {
     const s = this.stato;
     if (s.k !== 'fine' || !this.pannelloFine) return;
+    if (this.storia) { if (s.esito === 'sconfitta') this.gameOver(); else this.torna(s.esito); return; }
     if (s.esito === 'sconfitta') {
       this.partita.ricarica();
       this.nuovaBattaglia();
@@ -318,6 +359,8 @@ export class ScenaArena extends Phaser.Scene {
     k.on('keydown-DOWN', giu); k.on('keydown-RIGHT', giu);
     for (const t of ['ENTER', 'Z', 'SPACE']) k.on('keydown-' + t, () => (this.stato.k === 'fine' ? this.dopoFine() : this.conferma()));
     for (const t of ['ESC', 'X', 'BACKSPACE']) k.on('keydown-' + t, () => this.indietro());
+    if (this.storia) return; // in uno scontro della storia non ci sono tasti di prova
+    k.on('keydown-M', () => vaiA(this, 'mappa'));
     k.on('keydown-N', () => this.nuovaBattaglia());
     k.on('keydown-E', () => { this.incontro = (this.incontro + 1) % INCONTRI.length; this.nuovaBattaglia(); });
     k.on('keydown-L', () => {
@@ -570,7 +613,7 @@ export class ScenaArena extends Phaser.Scene {
     this.liv.barraLf.imposta(M.linfa / L.linfa_max);
     this.liv.stati.setText([M.parata ? E.parata : '', M.scudo ? `${E.scudo} ${M.scudo.valore} (${M.scudo.turni})` : ''].filter(Boolean).join('   '));
 
-    this.testoOpzioni.setText(this.f('comandi', { livello: this.dati.liv.livello, flusso: this.flusso ? this.T.arena.si : this.T.arena.no }, this.T.arena));
+    if (!this.storia) this.testoOpzioni.setText(this.f('comandi', { livello: this.dati.liv.livello, flusso: this.flusso ? this.T.arena.si : this.T.arena.no }, this.T.arena));
 
     // cursore
     const s = this.stato;

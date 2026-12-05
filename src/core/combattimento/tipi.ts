@@ -55,8 +55,14 @@ export interface Battaglia {
   progressi: Progressi;
   eventi_storia: Set<string>;
   dado: Dado;
-  fine: null | 'vittoria' | 'sconfitta';
+  /** interrotto: scontro a esito obbligato chiuso allo scadere dei turni */
+  fine: null | 'vittoria' | 'sconfitta' | 'interrotto';
+  obbligato: ObbligatoRisolto | null;
+  /** azioni compiute da Liv in questo scontro */
+  turni_liv: number;
 }
+
+export interface ObbligatoRisolto { fine: 'pv_zero' | 'turni' | 'primo'; turni: number | null }
 
 /** Ciò che succede, in ordine. L'interfaccia lo usa per animazioni e messaggi. */
 export type Evento =

@@ -68,6 +68,9 @@
     "arena_squarcio": [
       "creatura_squarcio",
       "creatura_squarcio"
+    ],
+    "prova_obbligato": [
+      "creatura_squarcio"
     ]
   }
 }

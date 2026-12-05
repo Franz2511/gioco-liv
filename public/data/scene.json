@@ -1,0 +1,33 @@
+{
+  "_nota": "Scene scriptate: elenchi di comandi eseguiti in ordine (vedi docs/scene_e_dialoghi.md). Il cambio di mappa deve essere l'ultimo comando.",
+  "scene": {
+    "scena_prova": [
+      { "fai": "musica", "brano": "prova_tensione" },
+      { "fai": "guarda", "chi": "liv", "direzione": "destra" },
+      { "fai": "muovi", "chi": "png_prova", "verso": "png_meta" },
+      { "fai": "guarda", "chi": "png_prova", "direzione": "sinistra" },
+      { "fai": "dialogo", "id": "scena_prova_1" },
+      { "fai": "scuoti", "ms": 400 },
+      { "fai": "dissolvenza", "verso": "nero", "ms": 800 },
+      { "fai": "nero", "ms": 2500, "testo": "[DA SCRIVERE: voce nel buio]" },
+      { "fai": "muovi", "chi": "png_prova", "passi": [[-5, -2]], "velocita": 200 },
+      { "fai": "dissolvenza", "verso": "scena", "ms": 800 },
+      { "fai": "dialogo", "id": "scena_prova_2" },
+      { "fai": "musica", "brano": "prova_quiete" },
+      { "fai": "imposta", "flag": { "scena_prova_vista": true } }
+    ],
+    "scontro_obbligato_prova": [
+      { "fai": "dialogo", "id": "creatura_prima" },
+      { "fai": "musica", "brano": "prova_tensione", "ms": 600 },
+      { "fai": "combattimento", "incontro": "prova_obbligato", "obbligato": { "fine": "primo", "turni": 4 } },
+      { "fai": "se", "condizione": { "esito": "sconfitta" },
+        "allora": [ { "fai": "dialogo", "id": "dopo_sconfitta" } ],
+        "altrimenti": [ { "fai": "dialogo", "id": "dopo_interrotto" } ] },
+      { "fai": "dissolvenza", "verso": "nero", "ms": 500 },
+      { "fai": "mostra", "chi": "creatura_prova", "visibile": false },
+      { "fai": "imposta", "flag": { "scontro_obbligato_prova_fatto": true } },
+      { "fai": "musica", "brano": "prova_quiete" },
+      { "fai": "dissolvenza", "verso": "scena", "ms": 500 }
+    ]
+  }
+}

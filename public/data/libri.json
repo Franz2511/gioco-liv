@@ -1,0 +1,15 @@
+{
+  "_nota": "Libri del mondo: testi scritti da qualcuno nel mondo (miti, cronache, preghiere, diari), con punti di vista parziali o falsi. Mai spiegazioni oggettive della lore. Ogni elemento di \"pagine\" è una pagina a schermo.",
+  "libri": {
+    "libro_prova": {
+      "titolo": "[DA SCRIVERE: titolo del libro di prova]",
+      "autore": null,
+      "genere": "[DA SCRIVERE: genere, es. mito, cronaca, preghiera, diario]",
+      "pagine": [
+        "[DA SCRIVERE: prima pagina del libro di prova]",
+        "Pagina tecnica di prova, per controllare l'impaginazione dei libri: un testo più lungo va a capo da solo e resta dentro la pagina. Le pagine si sfogliano con le frecce, e il libro resta nell'archivio, consultabile dal menu, nell'ordine in cui è stato trovato.",
+        "[DA SCRIVERE: ultima pagina del libro di prova]"
+      ]
+    }
+  }
+}

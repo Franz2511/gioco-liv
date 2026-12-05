@@ -58,14 +58,14 @@ describe('salvataggio', () => {
     expect(r.problemi).toContain('squarcio non valido');
   });
 
-  it('un salvataggio della versione 1 viene aggiornato: squarcio e flag restano, Liv riparte dal livello 1', () => {
+  it('un salvataggio della versione 1 viene aggiornato: squarcio e flag restano, Liv riparte dal livello 1, senza posizione né libri', () => {
     const archivio = archivioInMemoria();
     const t = '2026-12-04T10:00:00.000Z';
     archivio.scrivi(CHIAVE_PREDEFINITA, JSON.stringify({ versione: 1, creato: t, aggiornato: t, squarcio: 3, eccesso_linfa: 4, flag: { prova: true } }));
     const r = new Salvataggi(archivio).carica();
     expect(r.esito).toBe('caricato');
-    expect(r.dati).toMatchObject({ versione: 2, squarcio: 3, eccesso_linfa: 4, flag: { prova: true },
-      liv: { livello: 1, esperienza: 0, punti_liberi: 0, acquisti: {}, linfa: null, hp: null } });
+    expect(r.dati).toMatchObject({ versione: 3, squarcio: 3, eccesso_linfa: 4, flag: { prova: true },
+      liv: { livello: 1, esperienza: 0, punti_liberi: 0, acquisti: {}, linfa: null, hp: null }, posizione: null, libri: [] });
   });
 
   it('livello, esperienza e punti di Liv sopravvivono al salvataggio', () => {

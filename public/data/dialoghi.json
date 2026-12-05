@@ -1,0 +1,42 @@
+{
+  "_nota": "Dialoghi. Nodi: {chi, testo} battuta · {scelta: [{testo, vai?, imposta?, se?}]} · {etichetta} · {vai, se?} · {imposta: {flag: valore}} · {fine: true}. \"chi\" è un id di personaggi.json; senza \"chi\" parla la voce narrante. I testi veri li scrive Francesco.",
+  "dialoghi": {
+    "png_prova": [
+      { "chi": "png_prova", "testo": "[DA SCRIVERE: saluto del personaggio di prova]" },
+      { "chi": "png_prova", "testo": "Battuta tecnica di prova, abbastanza lunga da andare a capo: serve a controllare che il testo compaia lettera per lettera e resti dentro la finestra." },
+      { "se": { "flag": "png_prova_scelta" }, "vai": "gia_scelto" },
+      { "chi": "png_prova", "testo": "[DA SCRIVERE: domanda del personaggio di prova]" },
+      { "scelta": [
+        { "testo": "Opzione A (accende un flag)", "vai": "a", "imposta": { "png_prova_scelta": "A" } },
+        { "testo": "Opzione B", "vai": "b", "imposta": { "png_prova_scelta": "B" } }
+      ] },
+      { "etichetta": "a" },
+      { "chi": "liv", "testo": "[DA SCRIVERE: risposta di Liv, ramo A]" },
+      { "fine": true },
+      { "etichetta": "b" },
+      { "chi": "liv", "testo": "[DA SCRIVERE: risposta di Liv, ramo B]" },
+      { "fine": true },
+      { "etichetta": "gia_scelto" },
+      { "chi": "png_prova", "testo": "[DA SCRIVERE: battuta che ricorda la scelta già fatta]" }
+    ],
+    "png_prova_dopo_scena": [
+      { "chi": "png_prova", "testo": "[DA SCRIVERE: battuta del personaggio di prova dopo la scena scriptata]" }
+    ],
+    "scena_prova_1": [
+      { "chi": "png_prova", "testo": "[DA SCRIVERE: battuta della scena scriptata di prova]" },
+      { "chi": "liv", "testo": "[DA SCRIVERE: risposta di Liv nella scena di prova]" }
+    ],
+    "scena_prova_2": [
+      { "testo": "[DA SCRIVERE: voce narrante dopo lo schermo nero]" }
+    ],
+    "creatura_prima": [
+      { "chi": "creatura_prova", "testo": "[DA SCRIVERE: verso o presenza della creatura prima dello scontro obbligato]" }
+    ],
+    "dopo_sconfitta": [
+      { "testo": "[DA SCRIVERE: cosa succede dopo lo scontro obbligato, se Liv cade]" }
+    ],
+    "dopo_interrotto": [
+      { "testo": "[DA SCRIVERE: cosa succede dopo lo scontro obbligato, se finisce allo scadere dei turni]" }
+    ]
+  }
+}

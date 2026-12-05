@@ -1,0 +1,20 @@
+{
+  "_nota": "Personaggi delle mappe. \"parla\": la prima voce con la condizione vera decide cosa succede quando Liv ci parla (un dialogo o una scena). \"appare_se\": il personaggio c'è solo se la condizione è vera.",
+  "personaggi": {
+    "liv": { "nome": "Liv", "sprite": "liv_mappa" },
+    "png_prova": {
+      "nome": "Personaggio di prova",
+      "sprite": "png_mappa",
+      "parla": [
+        { "se": { "flag": "scena_prova_vista" }, "dialogo": "png_prova_dopo_scena" },
+        { "dialogo": "png_prova" }
+      ]
+    },
+    "creatura_prova": {
+      "nome": "Creatura di prova",
+      "sprite": "creatura_squarcio",
+      "appare_se": { "non": { "flag": "scontro_obbligato_prova_fatto" } },
+      "parla": [ { "scena": "scontro_obbligato_prova" } ]
+    }
+  }
+}

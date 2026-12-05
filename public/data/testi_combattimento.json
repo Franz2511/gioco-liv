@@ -78,7 +78,7 @@
   },
   "arena": {
     "titolo": "Arena di prova",
-    "comandi": "L livello {livello} · S crescita · R riposo e salvataggio · F flusso {flusso} · E incontro · N nuovo scontro",
+    "comandi": "L livello {livello} · S crescita · R riposo e salvataggio · F flusso {flusso} · E incontro · N nuovo scontro · M mappa",
     "si": "sì",
     "no": "no"
   },
@@ -117,6 +117,7 @@
     "sconfitta": "Sconfitta",
     "continua": "Invio: prossimo scontro",
     "ritorno": "Invio: ritorno all'ultimo salvataggio",
-    "ripreso": "Partita ripresa dall'ultimo salvataggio."
+    "ripreso": "Partita ripresa dall'ultimo salvataggio.",
+    "continua_storia": "Invio: continua"
   }
 }
