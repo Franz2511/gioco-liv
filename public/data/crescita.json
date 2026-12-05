@@ -1,0 +1,30 @@
+{
+  "_nota": "Crescita di Liv ed esperienza (specifica 2bis e 7ter). I nomi degli attributi sono provvisori: li conferma Francesco.",
+  "livello_max": 15,
+  "automatica": { "hp_max": 10, "linfa_max": 2 },
+  "punti_per_livello": 4,
+  "attributi": {
+    "vigore":     { "nome": "Vigore",     "stat": "hp_max",     "per_acquisto": 10, "costo": 1, "tetto": null },
+    "forza":      { "nome": "Forza",      "stat": "atk",        "per_acquisto": 2,  "costo": 1, "tetto": null },
+    "tempra":     { "nome": "Tempra",     "stat": "def",        "per_acquisto": 1,  "costo": 1, "tetto": null },
+    "rapidita":   { "nome": "Rapidità",   "stat": "spd",        "per_acquisto": 1,  "costo": 1, "tetto": 55 },
+    "sangue":     { "nome": "Sangue",     "stat": "linfa_max",  "per_acquisto": 5,  "costo": 1, "tetto": null },
+    "precisione": { "nome": "Precisione", "stat": "precisione", "per_acquisto": 1,  "costo": 3, "tetto": 10 },
+    "armatura":   { "nome": "Armatura",   "stat": "armatura",   "per_acquisto": 1,  "costo": 3, "tetto": 7 }
+  },
+  "riallocazione": {
+    "personaggio": "[DA DEFINIRE: personaggio che riassegna i punti, ipotesi una salassatrice]",
+    "costo": "[SEGNAPOSTO: valuta o oggetto raro]",
+    "disponibile_da": "capitolo_1"
+  },
+  "esperienza": {
+    "per_livello_molt": 20, "per_livello_base": 10,
+    "nemico_per_livello": 8, "bonus_squarcio": 0.5
+  },
+  "nemici": {
+    "base":     { "precisione": 2, "armatura": 3 },
+    "squarcio": { "precisione": 3, "armatura": 1 },
+    "precisione_ogni_livelli": 3,
+    "armatura_ogni_livelli": 4
+  }
+}

@@ -14,7 +14,7 @@
     "stocco_base": { "bonus_precisione": 1, "bonus_armatura": 0 }
   },
   "passive": {
-    "flusso_oblio": { "linfa_per_turno": 5, "attivo": true }
+    "flusso_oblio": { "effetto": "riposo_ricarica_linfa", "attivo": true }
   },
   "stati": {
     "ferita": {

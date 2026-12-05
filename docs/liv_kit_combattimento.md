@@ -18,26 +18,63 @@ Ciclo di gioco: lo Stocco applica Ferite, le abilità di linfa consumano o sfrut
 | Precisione | `precisione` | 4 | Alta: è una duellante, colpisce dove vuole |
 | Armatura | `armatura` | 2 | Bassa: quanto è difficile colpirla. Diversa dalla Difesa |
 | Linfa massima | `linfa_max` | 100 | Risorsa delle abilità |
-| Linfa iniziale | `linfa_start` | 50 | A inizio combattimento |
+| Linfa iniziale | `linfa_start` | 50 | Solo nel primo combattimento del gioco (vedi 3.1) |
+
+Questi sono i valori del livello 1. Come crescono salendo di livello: sezione 2bis.
 
 **Equipaggiamento iniziale:** nessuno. Nel capitolo 0 Liv è una bambina; riceve lo stocco durante gli anni con il saggio (scena 0.4). I valori della tabella sono senza equipaggiamento.
+
+## 2bis. Crescita di Liv
+
+Livello massimo nel primo episodio: **15**. Tutti i numeri di questa sezione stanno in `public/data/crescita.json`.
+
+### Crescita automatica
+A ogni livello guadagnato: **+10 PV** (`hp_max`) e **+2 Linfa massima** (`linfa_max`).
+
+### Punti statistica
+A ogni livello guadagnato: **4 punti**. Il giocatore li distribuisce in una schermata dedicata, con l'anteprima dei valori prima di confermare. Può anche tenerli da parte.
+
+| Attributo | Effetto per acquisto | Costo | Tetto |
+| --- | --- | --- | --- |
+| Vigore | +10 PV | 1 punto | nessuno |
+| Forza | +2 ATK | 1 punto | nessuno |
+| Tempra | +1 DIF | 1 punto | nessuno |
+| Rapidità | +1 VEL | 1 punto | VEL massima 55 |
+| Sangue | +5 Linfa max | 1 punto | nessuno |
+| Precisione | +1 Precisione | 3 punti | Precisione massima 10 |
+| Armatura | +1 Armatura | 3 punti | Armatura massima 7 |
+
+- I nomi degli attributi sono provvisori: li conferma Francesco.
+- Il tetto vale per la statistica di Liv (base + crescita + acquisti). I bonus dell'equipaggiamento (`bonus_precisione`, `bonus_armatura`) si sommano a parte nel tiro per colpire e non contano per il tetto. `[DA CONFERMARE con Francesco]`
+
+### Riallocazione
+Un personaggio specifico (`[DA DEFINIRE con Francesco, ipotesi: una salassatrice]`) azzera tutti i punti spesi e li restituisce da ridistribuire. La crescita automatica non viene toccata. Ha un costo `[SEGNAPOSTO: valuta o oggetto raro]`. Disponibile dal capitolo 1.
+
+### Esperienza
+- Punti per passare dal livello L al successivo: **20 × L + 10**.
+- Punti dati da un nemico sconfitto: **8 × livello del nemico**. Creature dello squarcio: **+50%** (arrotondato per difetto).
+- L'esperienza si guadagna solo vincendo lo scontro. Al livello massimo non si accumula più.
 
 ## 3. Risorse
 
 ### 3.1 Linfa
 - Valore intero tra 0 e `linfa_max`.
-- Non si rigenera da sola, tranne con la passiva `flusso_oblio`.
+- **Non si rigenera da sola durante il combattimento**: si ottiene solo con Assorbire e con gli oggetti.
+- **Non si azzera tra un combattimento e l'altro**: Liv inizia ogni scontro con la Linfa che aveva alla fine del precedente (mai oltre `linfa_max`). `linfa_start` vale solo per il primo combattimento del gioco.
 - Un'abilità con costo maggiore della Linfa disponibile non è selezionabile.
 
-### 3.2 Passiva: Flusso dell'Oblio (`flusso_oblio`)
-- All'inizio di ogni turno di Liv: +5 Linfa.
-- Flag `flusso_oblio_attivo` (bool, default `true`). Se `false`, la passiva non si applica. Serve alla storia: il legame con l'Oblio può spezzarsi.
+### 3.2 Flusso dell'Oblio (`flusso_oblio`): effetto di riposo
+- Quando Liv riposa (punti di salvataggio, casa lunga, locande): i PV tornano al massimo e, grazie al Flusso dell'Oblio, anche la Linfa torna al massimo.
+- Non dà Linfa durante il combattimento.
+- Flag `flusso_oblio_attivo` (bool, default `true`, salvato con i flag di storia). Se `false`, il riposo ricarica i PV ma **non** la Linfa. Serve alla storia: il legame con l'Oblio può spezzarsi.
 
 ### 3.3 Contatore Squarcio (`squarcio`) — variabile globale nascosta
 - Intero, parte da 0, persiste tra i combattimenti (salvataggio di gioco).
 - Quando Liv riceve Linfa oltre `linfa_max`, l'eccesso non va perso: si accumula in `eccesso_linfa`.
 - Ogni 10 punti di `eccesso_linfa`: `squarcio += 1` e `eccesso_linfa -= 10`.
-- Il giocatore non vede questo valore.
+- Il giocatore non vede questo valore, né l'eccesso.
+- Ogni volta che `squarcio` aumenta, a schermo compare per 5 secondi, in rosso e in dissolvenza, la scritta "Gli squarci aumentano". Nessun numero: il giocatore capisce solo che qualcosa sta accadendo.
+- Anche il Flusso dell'Oblio non si nomina mai a schermo: al riposo la Linfa torna piena e basta.
 - Effetti (da implementare in seguito): aumenta frequenza e forza degli incontri con le creature dello squarcio; condiziona il finale.
 
 ### 3.4 Ordine dei turni
@@ -170,7 +207,7 @@ Lore: il sangue uscito da un corpo diventa una lama cristallizzata che Liv può 
 | Requisito | Il bersaglio ha Ferita ≥ 1 |
 | Bersaglio | Un nemico |
 | Potenza | 0.6 |
-| Effetto 1 | Liv recupera Linfa pari al danno inflitto |
+| Effetto 1 | Liv recupera Linfa pari al danno inflitto. Il danno inflitto non supera i PV che il bersaglio aveva ancora |
 | Effetto 2 | Liv recupera PV pari al 25% del danno inflitto (arrotondato per difetto) |
 | Bonus squarcio | Contro `tag: squarcio`: danno ×2; la Linfa recuperata resta pari al danno inflitto (quindi raddoppia con lui, totale ×2) |
 | Eccesso | La Linfa oltre `linfa_max` va in `eccesso_linfa` (vedi 3.3) |
@@ -222,10 +259,12 @@ Ogni abilità ha un campo `sblocco` con due opzioni: un livello (`livello_sugger
 - I nemici senza Ferita non vengono colpiti.
 - Lore: Liv fa esplodere verso l'esterno il sangue di ogni ferita aperta sul campo.
 
-## 7ter. Nemici segnaposto
-Finché Francesco non definisce i nemici veri, i dati dei nemici usano valori marcati `[SEGNAPOSTO]`:
-- nemici base: livello uguale a quello di Liv nella zona, `precisione` 2, `armatura` 3;
-- creature dello squarcio: `precisione` 3, `armatura` 1.
+## 7ter. Nemici
+Precisione e Armatura dei nemici crescono con il loro livello L:
+- nemici base: `precisione` = 2 + floor((L − 1) / 3), `armatura` = 3 + floor((L − 1) / 4);
+- creature dello squarcio: `precisione` = 3 + floor((L − 1) / 3), `armatura` = 1 + floor((L − 1) / 4).
+
+PV, ATK e DIF sono segnaposto per tipo di nemico, marcati `[SEGNAPOSTO]`, finché Francesco non definisce i nemici veri. Il livello dei nemici di prova è uguale a quello di Liv.
 
 ## 8. Dati di esempio (JSON)
 
@@ -246,7 +285,7 @@ Finché Francesco non definisce i nemici veri, i dati dei nemici usano valori ma
     "stocco_base": { "bonus_precisione": 1, "bonus_armatura": 0 }
   },
   "passive": {
-    "flusso_oblio": { "linfa_per_turno": 5, "attivo": true }
+    "flusso_oblio": { "effetto": "riposo_ricarica_linfa", "attivo": true }
   },
   "stati": {
     "ferita": {
@@ -276,7 +315,7 @@ Finché Francesco non definisce i nemici veri, i dati dei nemici usano valori ma
 4. Assorbire su un nemico senza Ferita: non selezionabile.
 5. Liv con 95 Linfa usa Assorbire e recupera 20: Linfa = 100, `eccesso_linfa` = 15, `squarcio` +1, `eccesso_linfa` = 5.
 6. Parata attiva, attacco in mischia da 40: Liv subisce 20, l'attaccante subisce il contrattacco e ottiene 1 Ferita.
-7. Con `flusso_oblio_attivo = false`: nessuna Linfa a inizio turno.
+7. Nessun aumento di Linfa all'inizio del turno di Liv (decisione del 05/12/2026: la rigenerazione per turno non esiste più).
 8. Il danno minimo di qualsiasi attacco è sempre 1.
 9. Scudo di cristallo con fonte a 2 Ferite: scudo = 20 + 30 = 50; la fonte torna a 0 Ferite.
 10. Scudo da 50 con Parata attiva, attacco da 40: danno dimezzato a 20, lo scudo scende a 30, PV invariati.
@@ -298,6 +337,18 @@ Finché Francesco non definisce i nemici veri, i dati dei nemici usano valori ma
 24. Abilità con sia livello sia evento: si sblocca se è soddisfatto uno dei due.
 25. Attacco nemico di tipo `linfa` con Parata attiva: dimezzato, nessun contrattacco.
 
+### Criteri aggiunti dalle decisioni del 05/12/2026
+26. Assorbire su un nemico con 10 PV e danno calcolato 18: Linfa recuperata 10, PV recuperati 2.
+27. Ogni livello dà esattamente 4 punti, +10 PV e +2 Linfa max.
+28. Non si può superare nessun tetto (VEL 55, Precisione 10, Armatura 7).
+29. Precisione e Armatura costano 3 punti per +1.
+30. Dopo la riallocazione i punti disponibili sono pari a tutti quelli spesi, e le statistiche tornano ai valori base più la crescita automatica.
+31. Esperienza: dal livello L al successivo servono 20 × L + 10 punti; un nemico dà 8 × livello, +50% se creatura dello squarcio.
+32. Nemici: Precisione e Armatura seguono le formule della sezione 7ter.
+33. Riposo con `flusso_oblio_attivo = true`: PV e Linfa pieni.
+34. Riposo con `flusso_oblio_attivo = false`: PV pieni, Linfa invariata.
+35. La Linfa a fine scontro è quella di inizio dello scontro successivo; `linfa_start` solo nel primo.
+
 ## 10. Registro delle decisioni
 | Data | Decisione |
 | --- | --- |
@@ -311,3 +362,9 @@ Finché Francesco non definisce i nemici veri, i dati dei nemici usano valori ma
 | 04/12/2026 | Liv inizia senza equipaggiamento; lo stocco arriva nella scena 0.4. |
 | 04/12/2026 | Nemici: valori segnaposto (vedi 7ter). |
 | 04/12/2026 | Tipo di attacco `magia` rinominato `linfa`; a schermo "Linfa". |
+| 05/12/2026 | Assorbire: il danno inflitto (e quindi Linfa e PV recuperati) non supera i PV rimasti al bersaglio. |
+| 05/12/2026 | Flusso dell'Oblio e squarcio mai mostrati; quando lo squarcio sale compare per 5 secondi "Gli squarci aumentano". |
+| 05/12/2026 | Lama di sangue: il bersaglio può essere anche la fonte. |
+| 05/12/2026 | Crescita di Liv: livello massimo 15, crescita automatica, punti statistica, riallocazione, esperienza (sezione 2bis). |
+| 05/12/2026 | Nemici: Precisione e Armatura in base al livello (sezione 7ter). |
+| 05/12/2026 | Niente rigenerazione di Linfa a ogni turno. La Linfa resta tra uno scontro e l'altro. Il Flusso dell'Oblio diventa un effetto di riposo (Linfa piena al riposo, se il flag è attivo). |

@@ -58,6 +58,25 @@ describe('salvataggio', () => {
     expect(r.problemi).toContain('squarcio non valido');
   });
 
+  it('un salvataggio della versione 1 viene aggiornato: squarcio e flag restano, Liv riparte dal livello 1', () => {
+    const archivio = archivioInMemoria();
+    const t = '2026-12-04T10:00:00.000Z';
+    archivio.scrivi(CHIAVE_PREDEFINITA, JSON.stringify({ versione: 1, creato: t, aggiornato: t, squarcio: 3, eccesso_linfa: 4, flag: { prova: true } }));
+    const r = new Salvataggi(archivio).carica();
+    expect(r.esito).toBe('caricato');
+    expect(r.dati).toMatchObject({ versione: 2, squarcio: 3, eccesso_linfa: 4, flag: { prova: true },
+      liv: { livello: 1, esperienza: 0, punti_liberi: 0, acquisti: {}, linfa: null } });
+  });
+
+  it('livello, esperienza e punti di Liv sopravvivono al salvataggio', () => {
+    const archivio = archivioInMemoria();
+    const a = new Salvataggi(archivio);
+    const d = a.carica().dati;
+    d.liv = { livello: 4, esperienza: 12, punti_liberi: 3, acquisti: { forza: 5, precisione: 1 }, linfa: 37 };
+    expect(a.salva(d)).toBe(true);
+    expect(new Salvataggi(archivio).carica().dati.liv).toEqual(d.liv);
+  });
+
   it('un salvataggio di una versione più recente non viene toccato', () => {
     const archivio = archivioInMemoria();
     const futuro = JSON.stringify({ ...salvataggioNuovo(), versione: VERSIONE_SALVATAGGIO + 1 });

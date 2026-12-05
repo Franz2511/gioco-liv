@@ -1,12 +1,11 @@
 {
-  "_nota": "[SEGNAPOSTO] Nemici di prova per l'arena (Fase 1). Valori e nomi provvisori finché Francesco non definisce i nemici veri (specifica 7ter).",
+  "_nota": "[SEGNAPOSTO] Nemici di prova per l'arena (Fase 1). PV, ATK, DIF e nomi provvisori finché Francesco non definisce i nemici veri. Precisione e Armatura si calcolano dal livello (specifica 7ter).",
   "nemici": {
     "bersaglio_base": {
       "nome": "Bersaglio",
       "segnaposto": true,
       "livello": "come_liv",
       "hp_max": 120, "atk": 20, "def": 6, "spd": 30,
-      "precisione": 2, "armatura": 3,
       "tag": [],
       "attacchi": [
         { "id": "colpo", "nome": "Colpo", "tipo": "mischia", "potenza": 1.0 },
@@ -18,7 +17,6 @@
       "segnaposto": true,
       "livello": "come_liv",
       "hp_max": 100, "atk": 22, "def": 4, "spd": 36,
-      "precisione": 3, "armatura": 1,
       "tag": ["squarcio"],
       "attacchi": [
         { "id": "morso", "nome": "Morso", "tipo": "mischia", "potenza": 1.0 },

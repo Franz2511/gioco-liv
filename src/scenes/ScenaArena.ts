@@ -7,6 +7,8 @@ import {
   turnoNemico, usaAbilita, type Scelta,
 } from '../core/combattimento/battaglia';
 import { d20 } from '../core/combattimento/tiro';
+import { flussoAttivo, linfaDiPartenza, riposa } from '../core/riposo';
+import { aggiungiEsperienza, completaNemico, espBattaglia, schedaAlLivello, statistiche, type DatiCrescita } from '../core/crescita';
 import type { Battaglia, Evento, IdAbilita, Nemico } from '../core/combattimento/tipi';
 
 /* =====================================================================================
@@ -29,7 +31,7 @@ const COL = {
   finestra: 0x14101e, bordo: 0x8c7a5a, pv: 0x6fbf5a, pvBasso: 0xd8483a, linfa: 0xd29a3a, scudo: 0x9ad8e8,
 };
 const FONT = { fontFamily: 'monospace', fontSize: '10px', color: COL.testo };
-const LIVELLI = [1, 5, 10];
+const LIVELLI = [1, 5, 10, 15]; // scorciatoia dell'arena (tasto L)
 const INCONTRI = ['arena_misto', 'arena_base', 'arena_squarcio'];
 const PASSO = 420; // ms tra un evento e il successivo
 
@@ -49,8 +51,7 @@ export class ScenaArena extends Phaser.Scene {
   private salvataggi!: Salvataggi;
   private salvato!: DatiSalvataggio;
 
-  private livello = 1;
-  private flusso = true;
+  private cr!: DatiCrescita;
   private incontro = 0;
 
   private b!: Battaglia;
@@ -75,6 +76,9 @@ export class ScenaArena extends Phaser.Scene {
     this.T = this.cache.json.get('testi');
     this.salvataggi = new Salvataggi(archivioBrowser());
     this.salvato = this.salvataggi.carica().dati;
+    this.cr = this.cache.json.get('crescita');
+    // la scena può ripartire (ritorno dalla crescita): si ricomincia con la grafica pulita
+    this.corpi = {}; this.testi = {}; this.vociMenu = []; this.fila = [];
 
     this.costruisciInterfaccia();
     this.collegaComandi();
@@ -86,8 +90,11 @@ export class ScenaArena extends Phaser.Scene {
   private nuovaBattaglia() {
     const elenco = this.nemiciDati.incontri[INCONTRI[this.incontro]];
     // i progressi (squarcio, eccesso di linfa) vengono dal salvataggio e ci tornano dopo ogni azione
-    this.b = creaBattaglia(this.kit, elenco.map((chiave) => ({ chiave, dati: this.nemiciDati.nemici[chiave] })), {
-      livello_liv: this.livello, flusso_oblio_attivo: this.flusso, dado: d20,
+    const scheda = this.salvato.liv;
+    const stat = statistiche(this.kit, this.cr, scheda);
+    this.b = creaBattaglia(this.kit, elenco.map((chiave) => ({ chiave, dati: completaNemico(this.cr, this.nemiciDati.nemici[chiave], scheda.livello) })), {
+      // la Linfa non si azzera tra uno scontro e l'altro: si riparte da quella rimasta
+      livello_liv: scheda.livello, stat_liv: stat, linfa_iniziale: linfaDiPartenza(this.kit, scheda.linfa, stat.linfa_max), dado: d20,
       progressi: { squarcio: this.salvato.squarcio, eccesso_linfa: this.salvato.eccesso_linfa },
     });
     const L = this.b.liv;
@@ -101,6 +108,7 @@ export class ScenaArena extends Phaser.Scene {
   }
 
   private salva() {
+    this.salvato.liv.linfa = this.b.liv.linfa;
     this.salvato.squarcio = this.b.progressi.squarcio;
     this.salvato.eccesso_linfa = this.b.progressi.eccesso_linfa;
     this.salvataggi.salva(this.salvato);
@@ -146,8 +154,18 @@ export class ScenaArena extends Phaser.Scene {
     this.stato = { k: 'fine' };
     this.sincronizza();
     this.aggiorna();
-    this.messaggio(this.T.messaggi[this.b.fine === 'vittoria' ? 'vittoria' : 'sconfitta'] + ' ' + this.T.arena.ricomincia);
+    const M = this.T.messaggi, righe: string[] = [];
+    if (this.b.fine === 'vittoria') {
+      const esp = espBattaglia(this.cr, this.b);
+      const saliti = aggiungiEsperienza(this.cr, this.salvato.liv, esp);
+      this.salva();
+      righe.push(M.vittoria + ' ' + this.f('esperienza', { n: esp }));
+      if (saliti) righe.push(this.f('livello', { n: this.salvato.liv.livello, punti: this.salvato.liv.punti_liberi }));
+    } else righe.push(M.sconfitta);
+    righe.push(this.T.arena.ricomincia);
+    righe.forEach((r, i) => this.time.delayedCall(i * 1800, () => { if (this.stato.k === 'fine') this.messaggio(r); }));
   }
+
 
   // ------------------------------------------------------------------ eventi → animazioni
 
@@ -194,11 +212,6 @@ export class ScenaArena extends Phaser.Scene {
         M.hp.liv += e.valore;
         if (e.valore) this.popup('liv', `+${e.valore} ${this.T.etichette.pv}`, COL.verde, -14);
         return e.valore ? PASSO : 0;
-      case 'flusso':
-        // la linfa arriva "da fuori" senza spiegazioni: niente nome a schermo (vedi resoconto di fine fase)
-        M.linfa = Math.min(this.b.liv.linfa_max, M.linfa + e.entrata);
-        this.popup('liv', `+${e.valore}`, COL.oro, 10);
-        return 250;
       case 'parata': M.parata = true; this.messaggio(this.T.messaggi.parata); this.lampo('liv', 0xefe4d0); return PASSO;
       case 'fine_parata': M.parata = false; return 0;
       case 'scudo': M.scudo = { valore: e.valore, turni: e.turni }; this.messaggio(this.f('scudo', { n: e.valore })); this.lampo('liv', COL.scudo); return PASSO;
@@ -221,7 +234,7 @@ export class ScenaArena extends Phaser.Scene {
         this.messaggio(this.f('sconfitto', { chi: nome(e.chi) }));
         this.tweens.add({ targets: this.corpi[e.chi], alpha: 0, y: '+=6', duration: 400 });
         return PASSO;
-      case 'squarcio': return 0; // contatore nascosto: nessun segno a schermo
+      case 'squarcio': this.avvisoSquarci(); return 0; // nessun numero: solo l'avviso
     }
   }
 
@@ -243,8 +256,31 @@ export class ScenaArena extends Phaser.Scene {
     for (const t of ['ENTER', 'Z', 'SPACE']) k.on('keydown-' + t, () => this.conferma());
     for (const t of ['ESC', 'X', 'BACKSPACE']) k.on('keydown-' + t, () => this.indietro());
     k.on('keydown-N', () => this.nuovaBattaglia());
-    k.on('keydown-L', () => { this.livello = LIVELLI[(LIVELLI.indexOf(this.livello) + 1) % LIVELLI.length]; this.nuovaBattaglia(); });
-    k.on('keydown-F', () => { this.flusso = !this.flusso; this.b.flusso_oblio_attivo = this.flusso; this.aggiorna(); });
+    k.on('keydown-L', () => {
+      // scorciatoia di prova: Liv passa al livello successivo della lista, con tutti i punti da spendere
+      const ora = this.salvato.liv.livello;
+      this.salvato.liv = schedaAlLivello(this.cr, LIVELLI.find((l) => l > ora) ?? 1);
+      this.salva();
+      this.nuovaBattaglia();
+    });
+    k.on('keydown-S', () => { if (this.stato.k !== 'attesa') this.scene.start('crescita', { ritorno: 'arena' }); });
+    k.on('keydown-F', () => {
+      // flag di storia: decide se il riposo ricarica anche la Linfa
+      this.salvato.flag.flusso_oblio_attivo = !this.flusso;
+      this.salvataggi.salva(this.salvato);
+      this.aggiorna();
+    });
+    k.on('keydown-R', () => {
+      if (this.stato.k === 'attesa') return;
+      // riposo di prova (nel gioco: punti di salvataggio, casa lunga, locande)
+      const L = this.b.liv;
+      const r = { hp: L.hp, hp_max: L.hp_max, linfa: L.linfa, linfa_max: L.linfa_max };
+      riposa(r, this.flusso);
+      this.salvato.liv.linfa = r.linfa;
+      this.salvataggi.salva(this.salvato);
+      this.nuovaBattaglia();
+      this.messaggio(this.T.messaggi.riposo);
+    });
     k.on('keydown-E', () => { this.incontro = (this.incontro + 1) % INCONTRI.length; this.nuovaBattaglia(); });
   }
 
@@ -455,7 +491,7 @@ export class ScenaArena extends Phaser.Scene {
     this.testi.stati.setText(stati.join('  '));
 
     // opzioni dell'arena
-    this.testi.opzioni.setText(this.f('comandi', { livello: this.livello, flusso: this.flusso ? this.T.arena.si : this.T.arena.no }, this.T.arena));
+    this.testi.opzioni.setText(this.f('comandi', { livello: this.salvato.liv.livello, flusso: this.flusso ? this.T.arena.si : this.T.arena.no }, this.T.arena));
 
     // cursore
     const s = this.stato;
@@ -475,7 +511,17 @@ export class ScenaArena extends Phaser.Scene {
     } else this.cursore.setVisible(false);
   }
 
+  private get flusso() { return flussoAttivo(this.kit, this.salvato.flag); }
+
   private messaggio(t: string) { this.testi.msg.setText(t); }
+
+  /** Lo squarcio è salito: nessun numero, solo una scritta rossa che svanisce in 5 secondi. */
+  private avvisoSquarci() {
+    const t = this.add.text(W / 2, 110, this.T.messaggi.squarci_aumentano, {
+      ...FONT, fontSize: '14px', color: '#d8282a', stroke: '#000000', strokeThickness: 4,
+    }).setOrigin(0.5).setDepth(20);
+    this.tweens.add({ targets: t, alpha: { from: 1, to: 0 }, duration: 5000, ease: 'Sine.easeIn', onComplete: () => t.destroy() });
+  }
 
   private f(chiave: string, v: Record<string, string | number>, fonte: Record<string, unknown> = this.T.messaggi) {
     return String(fonte[chiave] ?? chiave).replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));

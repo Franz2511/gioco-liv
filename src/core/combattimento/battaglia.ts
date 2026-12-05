@@ -19,33 +19,42 @@ function par<K extends string>(b: Battaglia, id: IdAbilita, ..._campi: K[]): Rec
 
 export interface DatiNemico {
   nome: string; livello: number | 'come_liv'; hp_max: number; atk: number; def: number; spd: number;
-  precisione: number; armatura: number; tag: string[]; attacchi: AttaccoNemico[]; segnaposto?: boolean;
+  /** Se mancano, si calcolano dal livello (crescita.ts, completaNemico). */
+  precisione?: number; armatura?: number;
+  tag: string[]; attacchi: AttaccoNemico[]; segnaposto?: boolean;
 }
+
+/** Statistiche di Liv già calcolate dalla crescita (livello, punti spesi). */
+export interface StatisticheLiv { hp_max: number; atk: number; def: number; spd: number; precisione: number; armatura: number; linfa_max: number }
 
 export interface OpzioniBattaglia {
   livello_liv?: number;
+  /** Senza queste, Liv usa i valori base del livello 1. */
+  stat_liv?: StatisticheLiv;
   equip_liv?: Equipaggiamento[];
-  flusso_oblio_attivo?: boolean;
+  /** Linfa con cui Liv entra in battaglia (quella rimasta dallo scontro precedente). Senza: linfa_start. */
+  linfa_iniziale?: number;
   eventi_storia?: Iterable<string>;
   progressi?: Progressi;
   dado: Dado;
 }
 
-export function creaLiv(kit: KitLiv, livello = 1, equip: Equipaggiamento[] = []): Liv {
-  const L = kit.liv;
+export function creaLiv(kit: KitLiv, livello = 1, equip: Equipaggiamento[] = [], stat: StatisticheLiv = kit.liv, linfa = kit.liv.linfa_start): Liv {
+  const L = stat;
   return { id: 'liv', nome: 'Liv', livello, hp: L.hp_max, hp_max: L.hp_max, atk: L.atk, def: L.def, spd: L.spd,
     precisione: L.precisione, armatura: L.armatura, equip, ct: 0,
-    linfa: L.linfa_start, linfa_max: L.linfa_max, parata: false, scudo: null };
+    linfa: Math.max(0, Math.min(linfa, L.linfa_max)), linfa_max: L.linfa_max, parata: false, scudo: null };
 }
 
 export function creaNemico(id: string, chiave: string, d: DatiNemico, livelloLiv: number): Nemico {
+  if (d.precisione == null || d.armatura == null) throw new Error(`Nemico "${chiave}": Precisione e Armatura vanno calcolate prima (completaNemico)`);
   return { id, chiave, nome: d.nome, livello: d.livello === 'come_liv' ? livelloLiv : d.livello,
     hp: d.hp_max, hp_max: d.hp_max, atk: d.atk, def: d.def, spd: d.spd, precisione: d.precisione, armatura: d.armatura,
     equip: [], ct: 0, tag: [...d.tag], attacchi: d.attacchi.map((a) => ({ ...a })), ferite: 0, segnaposto: !!d.segnaposto };
 }
 
 export function creaBattaglia(kit: KitLiv, nemici: { chiave: string; dati: DatiNemico }[], o: OpzioniBattaglia): Battaglia {
-  const liv = creaLiv(kit, o.livello_liv ?? 1, o.equip_liv ?? []);
+  const liv = creaLiv(kit, o.livello_liv ?? 1, o.equip_liv ?? [], o.stat_liv, o.linfa_iniziale);
   const lista = nemici.map((n, i) => creaNemico('n' + i, n.chiave, n.dati, liv.livello));
   // nomi uguali: "Nemico A", "Nemico B"
   const conta = new Map<string, number>();
@@ -55,7 +64,6 @@ export function creaBattaglia(kit: KitLiv, nemici: { chiave: string; dati: DatiN
     const k = visti.get(n.nome) ?? 0; visti.set(n.nome, k + 1); n.nome = `${n.nome} ${'ABCDEFGH'[k]}`;
   }
   return { kit, liv, nemici: lista, progressi: o.progressi ?? { squarcio: 0, eccesso_linfa: 0 },
-    flusso_oblio_attivo: o.flusso_oblio_attivo ?? kit.passive.flusso_oblio.attivo,
     eventi_storia: new Set(o.eventi_storia ?? []), dado: o.dado, fine: null };
 }
 
@@ -197,11 +205,13 @@ export function usaAbilita(b: Battaglia, id: IdAbilita, s: Scelta = {}): Evento[
     if (e !== 'mancato') {
       const crit = e === 'critico';
       const valore = dannoBase(a.potenza, L.atk, n.def) * (isSquarcio(n) ? a.molt_squarcio : 1) * (crit ? molt(b) : 1);
+      // danno inflitto: non supera i PV che il bersaglio aveva ancora (decisione del 05/12/2026)
+      const inflitto = Math.min(valore, n.hp);
       colpisciNemico(n, valore, crit, ev);
-      // Linfa = danno inflitto (già moltiplicato per squarcio e critico); PV = 25% del danno
-      const entrata = guadagnaLinfa(b, valore, ev);
-      ev.push({ t: 'linfa', valore, entrata });
-      const cura = Math.min(L.hp_max - L.hp, Math.floor(valore * a.cura_percentuale));
+      // Linfa = danno inflitto (già moltiplicato per squarcio e critico); PV = 25% del danno inflitto
+      const entrata = guadagnaLinfa(b, inflitto, ev);
+      ev.push({ t: 'linfa', valore: inflitto, entrata });
+      const cura = Math.min(L.hp_max - L.hp, Math.floor(inflitto * a.cura_percentuale));
       L.hp += cura;
       ev.push({ t: 'cura', valore: cura });
     }
@@ -338,7 +348,7 @@ export function anteprimaTurni(b: Battaglia, quanti: number): string[] {
 
 /**
  * Inizio del turno.
- * Liv: finisce la Parata, il contatore dello Scudo scende (a 0 sparisce), arriva la linfa dell'Oblio.
+ * Liv: finisce la Parata, il contatore dello Scudo scende (a 0 sparisce). La Linfa non si rigenera.
  * Nemico: le Ferite sanguinano (nessun tiro, ignora la difesa).
  */
 export function inizioTurno(b: Battaglia, c: Combattente): Evento[] {
@@ -347,11 +357,6 @@ export function inizioTurno(b: Battaglia, c: Combattente): Evento[] {
     const L = b.liv;
     if (L.parata) { L.parata = false; ev.push({ t: 'fine_parata' }); }
     if (L.scudo) { L.scudo.turni -= 1; if (L.scudo.turni <= 0) { L.scudo = null; ev.push({ t: 'scudo_scaduto' }); } }
-    if (b.flusso_oblio_attivo) {
-      const v = b.kit.passive.flusso_oblio.linfa_per_turno;
-      const entrata = guadagnaLinfa(b, v, ev);
-      ev.push({ t: 'flusso', valore: v, entrata });
-    }
   } else {
     const n = c as Nemico;
     if (n.ferite > 0 && n.hp > 0) {

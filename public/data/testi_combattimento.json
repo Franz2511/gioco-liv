@@ -1,19 +1,50 @@
 {
   "_nota": "Testi dell'interfaccia di combattimento. {chi}, {n}, {abilita} vengono sostituiti dal gioco.",
   "abilita": {
-    "stocco": { "nome": "Stocco", "aiuto": "Colpo base. Applica 1 Ferita." },
-    "assorbire": { "nome": "Assorbire", "aiuto": "Su un nemico ferito: danno, Linfa pari al danno, PV pari a un quarto." },
-    "lama_di_sangue": { "nome": "Lama di sangue", "aiuto": "Consuma le Ferite di una fonte e colpisce un bersaglio." },
-    "parata": { "nome": "Parata", "aiuto": "Dimezza i danni fino al tuo prossimo turno. Contrattacca in mischia." },
-    "scudo_cristallo": { "nome": "Scudo di cristallo", "aiuto": "Consuma le Ferite di una fonte: uno scudo che assorbe danni." },
-    "emorragia": { "nome": "Emorragia", "aiuto": "Ogni nemico ferito sanguina tutte le sue Ferite insieme." }
+    "stocco": {
+      "nome": "Stocco",
+      "aiuto": "Colpo base. Applica 1 Ferita."
+    },
+    "assorbire": {
+      "nome": "Assorbire",
+      "aiuto": "Su un nemico ferito: danno, Linfa pari al danno, PV pari a un quarto."
+    },
+    "lama_di_sangue": {
+      "nome": "Lama di sangue",
+      "aiuto": "Consuma le Ferite di una fonte e colpisce un bersaglio."
+    },
+    "parata": {
+      "nome": "Parata",
+      "aiuto": "Dimezza i danni fino al tuo prossimo turno. Contrattacca in mischia."
+    },
+    "scudo_cristallo": {
+      "nome": "Scudo di cristallo",
+      "aiuto": "Consuma le Ferite di una fonte: uno scudo che assorbe danni."
+    },
+    "emorragia": {
+      "nome": "Emorragia",
+      "aiuto": "Ogni nemico ferito sanguina tutte le sue Ferite insieme."
+    }
   },
-  "tipi_attacco": { "mischia": "Mischia", "distanza": "Distanza", "linfa": "Linfa" },
+  "tipi_attacco": {
+    "mischia": "Mischia",
+    "distanza": "Distanza",
+    "linfa": "Linfa"
+  },
   "etichette": {
-    "pv": "PV", "linfa": "Linfa", "livello": "Lv", "turni": "Turni",
-    "parata": "Parata", "scudo": "Scudo", "ferite": "Ferite"
+    "pv": "PV",
+    "linfa": "Linfa",
+    "livello": "Lv",
+    "turni": "Turni",
+    "parata": "Parata",
+    "scudo": "Scudo",
+    "ferite": "Ferite"
   },
-  "esiti": { "colpito": "Colpito", "mancato": "Mancato", "critico": "Critico!" },
+  "esiti": {
+    "colpito": "Colpito",
+    "mancato": "Mancato",
+    "critico": "Critico!"
+  },
   "messaggi": {
     "turno_liv": "Tocca a Liv.",
     "usa": "Liv usa {abilita}.",
@@ -37,12 +68,47 @@
     "non_disponibile": {
       "linfa": "Linfa insufficiente.",
       "nessun_ferito": "Serve un nemico con almeno una Ferita."
-    }
+    },
+    "squarci_aumentano": "Gli squarci aumentano",
+    "esperienza": "Esperienza +{n}.",
+    "livello": "Liv sale al livello {n}! Punti da spendere: {punti}.",
+    "riposo": "Liv riposa."
   },
   "arena": {
     "titolo": "Arena di prova",
-    "comandi": "L livello {livello} · F flusso {flusso} · E incontro · N nuova",
-    "si": "sì", "no": "no",
+    "comandi": "L livello {livello} · S crescita · R riposo · F flusso {flusso} · E incontro · N nuova",
+    "si": "sì",
+    "no": "no",
     "ricomincia": "Premi N per una nuova battaglia."
+  },
+  "crescita": {
+    "titolo": "Crescita di Liv",
+    "riga_stato": "Livello {livello}   Esperienza {esp}/{serve}   Punti {punti}",
+    "livello_max": "Livello {livello} (massimo)   Punti {punti}",
+    "colonne": {
+      "attributo": "Attributo",
+      "effetto": "Effetto",
+      "costo": "Costo",
+      "valore": "Valore"
+    },
+    "effetti": {
+      "hp_max": "PV",
+      "atk": "ATK",
+      "def": "DIF",
+      "spd": "VEL",
+      "precisione": "Precisione",
+      "armatura": "Armatura",
+      "linfa_max": "Linfa max"
+    },
+    "tetto": "max {n}",
+    "aiuto": "↑↓ scegli · → aggiungi · ← togli · Invio conferma · Esc esci",
+    "aiuto_prova": "R: riallocazione (solo per provarla: nel gioco la farà un personaggio)",
+    "no_punti": "Punti insufficienti.",
+    "no_tetto": "Tetto raggiunto.",
+    "confermato": "Punti assegnati.",
+    "niente": "Nessun punto da assegnare.",
+    "annullato": "Bozza annullata.",
+    "riallocato": "Riallocazione: {n} punti restituiti.",
+    "esci_bozza": "Ci sono punti in bozza: Invio per confermare, Esc di nuovo per annullare."
   }
 }

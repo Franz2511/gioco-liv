@@ -14,7 +14,7 @@ export interface KitLiv {
   tiro_per_colpire: { dado: number; soglia_base: number; soglia_min: number; soglia_max: number; diff_livello_max: number;
     critico_naturale: number; mancato_naturale: number; moltiplicatore_critico: number };
   equip_esempio: Record<string, { bonus_precisione: number; bonus_armatura: number }>;
-  passive: { flusso_oblio: { linfa_per_turno: number; attivo: boolean } };
+  passive: { flusso_oblio: { effetto: string; attivo: boolean } };
   stati: { ferita: { cariche_max: number; cariche_max_squarcio: number; danno_percentuale_hp_max: number; ignora_difesa: boolean } };
   abilita: Record<'stocco' | 'lama_di_sangue' | 'assorbire' | 'parata' | 'scudo_cristallo' | 'emorragia', AbilitaDati>;
   squarcio: { eccesso_per_punto: number };
@@ -37,7 +37,6 @@ export function problemiKit(k: unknown): string[] {
   };
   servono('liv', ['hp_max', 'atk', 'def', 'spd', 'precisione', 'armatura', 'linfa_max', 'linfa_start']);
   servono('tiro_per_colpire', ['dado', 'soglia_base', 'soglia_min', 'soglia_max', 'diff_livello_max', 'critico_naturale', 'mancato_naturale', 'moltiplicatore_critico']);
-  servono('passive.flusso_oblio', ['linfa_per_turno']);
   servono('passive.flusso_oblio', ['attivo'], 'booleano');
   servono('stati.ferita', ['cariche_max', 'cariche_max_squarcio', 'danno_percentuale_hp_max']);
   servono('squarcio', ['eccesso_per_punto']);
@@ -76,8 +75,10 @@ export function problemiNemici(f: unknown): string[] {
   const o = f as Partial<FileNemici>;
   if (!o || typeof o !== 'object' || !o.nemici || typeof o.nemici !== 'object') return ['manca "nemici"'];
   for (const [k, n] of Object.entries(o.nemici)) {
-    for (const c of ['hp_max', 'atk', 'def', 'spd', 'precisione', 'armatura'] as const)
+    for (const c of ['hp_max', 'atk', 'def', 'spd'] as const)
       if (!num((n as unknown as Record<string, unknown>)[c])) p.push(`"${k}.${c}" deve essere un numero`);
+    for (const c of ['precisione', 'armatura'] as const) // facoltative: se mancano si calcolano dal livello
+      if (n[c] != null && !num(n[c])) p.push(`"${k}.${c}" deve essere un numero`);
     if (n.livello !== 'come_liv' && !num(n.livello)) p.push(`"${k}.livello" deve essere un numero o "come_liv"`);
     if (typeof n.nome !== 'string' || !n.nome) p.push(`"${k}.nome" mancante`);
     if (!Array.isArray(n.tag)) p.push(`"${k}.tag" deve essere un elenco`);

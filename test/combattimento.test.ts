@@ -80,13 +80,13 @@ describe('criteri di verifica della specifica (sezione 9)', () => {
     expect(b.nemici[0].ferite).toBe(1);
   });
 
-  it('7. Flusso dell\'Oblio disattivato: nessuna Linfa a inizio turno', () => {
-    const b = battaglia([nemico()], { flusso_oblio_attivo: false });
-    inizioTurno(b, b.liv);
+  it('7. Nessun aumento di Linfa all\'inizio del turno di Liv', () => {
+    const b = battaglia([nemico()]);
+    for (let i = 0; i < 5; i++) expect(inizioTurno(b, b.liv).some((e) => e.t === 'linfa')).toBe(false);
     expect(b.liv.linfa).toBe(50);
-    const a = battaglia([nemico()]);
-    inizioTurno(a, a.liv);
-    expect(a.liv.linfa).toBe(55);
+    b.liv.linfa = 100;
+    inizioTurno(b, b.liv);
+    expect(b.progressi).toEqual({ squarcio: 0, eccesso_linfa: 0 });
   });
 
   it('8. Il danno minimo di qualsiasi attacco è sempre 1', () => {
@@ -223,6 +223,17 @@ describe('criteri di verifica della specifica (sezione 9)', () => {
     expect(b.liv.hp).toBe(100 + Math.floor(72 * 0.25)); // +18
   });
 
+  it('26. Assorbire su un nemico con 10 PV e danno calcolato 18: Linfa +10, PV +2', () => {
+    const b = battaglia([nemico({ def: 0 })], { dado: dadoFisso(COLPISCE) });
+    b.nemici[0].hp = 10; b.nemici[0].ferite = 1;
+    b.liv.hp = 100; b.liv.linfa = 0;
+    const ev = usaAbilita(b, 'assorbire', { bersaglio: 'n0' });
+    expect(ev).toContainEqual({ t: 'linfa', valore: 10, entrata: 10 });
+    expect(b.liv.linfa).toBe(10);
+    expect(b.liv.hp).toBe(102);
+    expect(b.fine).toBe('vittoria');
+  });
+
   it('23. Scudo di cristallo: contatore 3, sparisce dopo tre inizi di turno di Liv', () => {
     const b = battaglia([nemico()], { livello_liv: 5 });
     b.nemici[0].ferite = 1;
@@ -302,11 +313,20 @@ describe('altre regole', () => {
     expect(b.liv.scudo).toEqual({ valore: 35, turni: 3 });
   });
 
-  it('Lo squarcio cresce anche con il Flusso dell\'Oblio a Linfa piena', () => {
-    const b = battaglia([nemico()]);
-    b.liv.linfa = 100;
-    inizioTurno(b, b.liv); inizioTurno(b, b.liv);
-    expect(b.progressi).toEqual({ squarcio: 1, eccesso_linfa: 0 });
+  it('Lo squarcio cresce con l\'eccesso di Assorbire, anche tra uno scontro e l\'altro', () => {
+    const progressi = { squarcio: 0, eccesso_linfa: 8 };
+    const b = battaglia([nemico({ def: 0 })], { dado: dadoFisso(COLPISCE), progressi });
+    b.liv.linfa = 100; b.nemici[0].ferite = 1;
+    const ev = usaAbilita(b, 'assorbire', { bersaglio: 'n0' }); // 18 di eccesso: 8 + 18 = 26
+    expect(ev.filter((e) => e.t === 'squarcio')).toEqual([{ t: 'squarcio', valore: 1 }, { t: 'squarcio', valore: 2 }]);
+    expect(progressi).toEqual({ squarcio: 2, eccesso_linfa: 6 });
+  });
+
+  it('Liv entra in battaglia con la Linfa rimasta; linfa_start solo nel primo scontro', () => {
+    expect(battaglia([nemico()]).liv.linfa).toBe(50);
+    expect(battaglia([nemico()], { linfa_iniziale: 12 }).liv.linfa).toBe(12);
+    expect(battaglia([nemico()], { linfa_iniziale: 0 }).liv.linfa).toBe(0);
+    expect(battaglia([nemico()], { linfa_iniziale: 140 }).liv.linfa).toBe(100); // mai oltre il massimo
   });
 
   it('Turni a carica: chi è più veloce agisce più spesso; l\'anteprima coincide con i turni veri', () => {
@@ -341,13 +361,12 @@ describe('altre regole', () => {
     expect(b.nemici.map((n: Nemico) => n.nome)).toEqual(['Prova A', 'Altro', 'Prova B']);
   });
 
-  it('Il file dei nemici di prova è valido e segue la specifica 7ter', () => {
+  it('Il file dei nemici di prova è valido: segnaposto, Precisione e Armatura lasciate alla formula', () => {
     const f = leggi('nemici_prova.json');
     expect(problemiNemici(f)).toEqual([]);
     for (const n of Object.values(f.nemici) as DatiNemico[]) {
       expect(n.segnaposto).toBe(true);
-      if (n.tag.includes('squarcio')) expect([n.precisione, n.armatura]).toEqual([3, 1]);
-      else expect([n.livello, n.precisione, n.armatura]).toEqual(['come_liv', 2, 3]);
+      expect([n.livello, n.precisione, n.armatura]).toEqual(['come_liv', undefined, undefined]);
     }
     expect(problemiNemici({ nemici: { x: { ...nemico(), attacchi: [{ id: 'a', nome: 'A', tipo: 'magia', potenza: 1 }] } }, incontri: {} }))
       .toEqual(['"x.a": tipo "magia" non valido (mischia, distanza, linfa)']);

@@ -1,4 +1,5 @@
 import type { Archivio } from './archivio';
+import { problemiScheda, schedaNuova, type SchedaLiv } from './crescita';
 
 /**
  * Scheletro del sistema di salvataggio.
@@ -6,7 +7,7 @@ import type { Archivio } from './archivio';
  * il contatore nascosto `squarcio` (mai mostrato al giocatore), l'eccesso di linfa
  * e i flag di storia (che serviranno anche a sbloccare le abilità).
  */
-export const VERSIONE_SALVATAGGIO = 1;
+export const VERSIONE_SALVATAGGIO = 2; // 2: aggiunta la scheda di Liv (livello, esperienza, punti)
 export const CHIAVE_PREDEFINITA = 'gioco_liv_salvataggio_1';
 
 export type ValoreFlag = boolean | number | string;
@@ -18,6 +19,7 @@ export interface DatiSalvataggio {
   squarcio: number;
   eccesso_linfa: number;
   flag: Record<string, ValoreFlag>;
+  liv: SchedaLiv;
 }
 
 export type EsitoCaricamento =
@@ -28,7 +30,7 @@ export type EsitoCaricamento =
 
 export function salvataggioNuovo(adesso: Date = new Date()): DatiSalvataggio {
   const t = adesso.toISOString();
-  return { versione: VERSIONE_SALVATAGGIO, creato: t, aggiornato: t, squarcio: 0, eccesso_linfa: 0, flag: {} };
+  return { versione: VERSIONE_SALVATAGGIO, creato: t, aggiornato: t, squarcio: 0, eccesso_linfa: 0, flag: {}, liv: schedaNuova() };
 }
 
 const intero = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
@@ -46,12 +48,15 @@ export function problemiSalvataggio(d: unknown): string[] {
   if (!o.flag || typeof o.flag !== 'object' || Array.isArray(o.flag)) p.push('flag non validi');
   else for (const [k, v] of Object.entries(o.flag as object))
     if (!['boolean', 'number', 'string'].includes(typeof v)) p.push(`flag "${k}" non valido`);
+  p.push(...problemiScheda(o.liv));
   return p;
 }
 
-/** Aggiorna salvataggi di versioni precedenti. Oggi esiste solo la versione 1. */
-function migra(o: Record<string, unknown>): Record<string, unknown> {
-  return o;
+/** Aggiorna salvataggi di versioni precedenti, un passo alla volta. */
+export function migra(o: Record<string, unknown>): Record<string, unknown> {
+  const m = { ...o };
+  if (m.versione === 1) { m.liv = schedaNuova(); m.versione = 2; }
+  return m;
 }
 
 export class Salvataggi {

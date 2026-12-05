@@ -47,7 +47,6 @@ export interface Battaglia {
   liv: Liv;
   nemici: Nemico[];
   progressi: Progressi;
-  flusso_oblio_attivo: boolean;
   eventi_storia: Set<string>;
   dado: Dado;
   fine: null | 'vittoria' | 'sconfitta';
@@ -67,7 +66,6 @@ export type Evento =
   | { t: 'scudo_rotto' }
   | { t: 'scudo_scaduto' }
   | { t: 'fine_parata' }
-  | { t: 'flusso'; valore: number; entrata: number }
   | { t: 'sanguina'; a: string; valore: number; cariche: number }
   | { t: 'attacco'; da: string; nome: string; tipo: TipoAttacco }
   | { t: 'contrattacco'; da: string; a: string }

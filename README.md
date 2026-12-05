@@ -16,12 +16,14 @@ Ogni volta che il ramo `main` cambia, il gioco viene ricostruito e pubblicato l�
 | Frecce | Scorrono il menu e i bersagli |
 | Invio / Z / Spazio | Conferma (oppure clic col mouse) |
 | Esc / X | Torna indietro |
-| L | Livello di Liv: 1 → 5 → 10 (sblocca Scudo di cristallo e Emorragia) e nuova battaglia |
-| F | Attiva o disattiva la Linfa a inizio turno |
+| L | Scorciatoia: Liv passa al livello 1 → 5 → 10 → 15 con tutti i punti da spendere, e nuova battaglia |
+| S | Schermata della crescita: distribuisci i punti (R lì dentro prova la riallocazione) |
+| R | Riposo: PV pieni, e Linfa piena se il Flusso dell'Oblio è attivo |
+| F | Attiva o disattiva il Flusso dell'Oblio (flag di storia) |
 | E | Cambia incontro (misto, solo base, solo creature dello squarcio) |
 | N | Nuova battaglia |
 
-I nemici dell'arena sono segnaposto (`public/data/nemici_prova.json`).
+I nemici dell'arena sono segnaposto (`public/data/nemici_prova.json`). Livello, punti, Linfa e squarcio restano nel salvataggio del browser.
 
 ## Avviarlo sul proprio computer
 Serve [Node.js](https://nodejs.org/) versione 20 o più recente (pulsante "LTS").
