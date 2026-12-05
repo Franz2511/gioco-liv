@@ -51,7 +51,7 @@ type Stato =
   | { k: 'fine'; esito: 'vittoria' | 'sconfitta' };
 
 /** Valori mostrati a schermo: seguono gli eventi uno alla volta, così barre e numeri si muovono con le animazioni. */
-interface Mostrato { hp: Record<string, number>; ferite: Record<string, number>; linfa: number; parata: boolean; scudo: { valore: number; turni: number } | null }
+interface Mostrato { hp: Record<string, number>; ferite: Record<string, number>; durata: Record<string, number>; linfa: number; parata: boolean; scudo: { valore: number; turni: number } | null }
 
 export class ScenaArena extends Phaser.Scene {
   private kit!: KitLiv;
@@ -71,6 +71,7 @@ export class ScenaArena extends Phaser.Scene {
   private corpi: Record<string, Phaser.GameObjects.Image> = {};
   private sopra!: Phaser.GameObjects.Graphics;       // ombre, scudo, parata, selezioni
   private gocce: Record<string, Phaser.GameObjects.Image[]> = {};
+  private durate: Record<string, Phaser.GameObjects.Text> = {};
   private barreNemici: Record<string, Barra> = {};
   private righeNemici: Record<string, { nome: Phaser.GameObjects.Text; pv: Phaser.GameObjects.Text; barra: Barra }> = {};
   private filaSlot: { ritratto: Phaser.GameObjects.Image; nome: Phaser.GameObjects.Text }[] = [];
@@ -92,7 +93,7 @@ export class ScenaArena extends Phaser.Scene {
     this.cr = this.cache.json.get('crescita');
     this.partita = this.registry.get('partita');
     // la scena può ripartire (ritorno dalla crescita): si ricomincia con la grafica pulita
-    this.corpi = {}; this.gocce = {}; this.barreNemici = {}; this.righeNemici = {}; this.filaSlot = []; this.vociMenu = [];
+    this.corpi = {}; this.gocce = {}; this.durate = {}; this.barreNemici = {}; this.righeNemici = {}; this.filaSlot = []; this.vociMenu = [];
     this.pannelloFine = undefined;
 
     entra(this);
@@ -121,7 +122,7 @@ export class ScenaArena extends Phaser.Scene {
     });
     const L = this.b.liv;
     this.M = { hp: Object.fromEntries([L, ...this.b.nemici].map((c) => [c.id, c.hp])),
-      ferite: Object.fromEntries(this.b.nemici.map((n) => [n.id, 0])), linfa: L.linfa, parata: false, scudo: null };
+      ferite: Object.fromEntries(this.b.nemici.map((n) => [n.id, 0])), durata: Object.fromEntries(this.b.nemici.map((n) => [n.id, 0])), linfa: L.linfa, parata: false, scudo: null };
     this.turnoDi = '';
     this.disegnaCampo();
     this.liv.barraPv.imposta(L.hp / L.hp_max, false);
@@ -260,9 +261,10 @@ export class ScenaArena extends Phaser.Scene {
         return PASSO;
       }
       case 'ferita':
-        M.ferite[e.a] = e.totale;
+        M.ferite[e.a] = e.totale; M.durata[e.a] = e.durata;
         return 200;
-      case 'consuma_ferite': M.ferite[e.a] = 0; this.lampo(e.a, TINTA.linfa); return 200;
+      case 'consuma_ferite': M.ferite[e.a] = 0; M.durata[e.a] = 0; this.lampo(e.a, TINTA.linfa); return 200;
+      case 'ferite_chiuse': M.ferite[e.a] = 0; M.durata[e.a] = 0; this.messaggio(this.f('ferite_chiuse', { chi: nome(e.a) })); return PASSO;
       case 'linfa':
         M.linfa = Math.min(this.b.liv.linfa_max, M.linfa + e.entrata);
         this.numero('liv', `+${e.valore} ${this.T.etichette.linfa}`, 'linfa_luce');
@@ -279,6 +281,7 @@ export class ScenaArena extends Phaser.Scene {
       case 'scudo_scaduto': M.scudo = null; this.messaggio(this.T.messaggi.scudo_scaduto); return PASSO;
       case 'sanguina':
         M.hp[e.a] = Math.max(0, M.hp[e.a] - e.valore);
+        M.durata[e.a] = Math.max(0, M.durata[e.a] - 1);
         this.messaggio(this.f('sanguina', { chi: nome(e.a), n: e.valore }));
         this.numero(e.a, String(e.valore), 'linfa_luce');
         this.lampo(e.a, TINTA.linfa);
@@ -302,7 +305,7 @@ export class ScenaArena extends Phaser.Scene {
   private sincronizza() {
     const L = this.b.liv;
     for (const c of [L, ...this.b.nemici]) this.M.hp[c.id] = c.hp;
-    for (const n of this.b.nemici) this.M.ferite[n.id] = n.ferite;
+    for (const n of this.b.nemici) { this.M.ferite[n.id] = n.ferite; this.M.durata[n.id] = n.ferite_durata; }
     Object.assign(this.M, { linfa: L.linfa, parata: L.parata, scudo: L.scudo ? { ...L.scudo } : null });
   }
 
@@ -468,9 +471,10 @@ export class ScenaArena extends Phaser.Scene {
   private disegnaCampo() {
     this.campo.removeAll(true);
     for (const l of Object.values(this.gocce)) l.forEach((o) => o.destroy());
+    for (const t of Object.values(this.durate)) t.destroy();
     for (const b of Object.values(this.barreNemici)) b.destroy();
     for (const r of Object.values(this.righeNemici)) { r.nome.destroy(); r.pv.destroy(); r.barra.destroy(); }
-    this.corpi = {}; this.gocce = {}; this.barreNemici = {}; this.righeNemici = {};
+    this.corpi = {}; this.gocce = {}; this.durate = {}; this.barreNemici = {}; this.righeNemici = {};
 
     this.b.nemici.forEach((n, i) => {
       const p = this.posizione(n.id);
@@ -489,6 +493,8 @@ export class ScenaArena extends Phaser.Scene {
       const top = p.y - img.displayHeight;
       this.gocce[n.id] = Array.from({ length: fm }, (_, k) =>
         this.add.image(p.x - ((fm - 1) * g(3)) / 2 + k * g(3), top - g(4), 'goccia_vuota').setScale(P).setDepth(6));
+      // turni che restano prima che le Ferite si chiudano
+      this.durate[n.id] = testo(this, p.x + ((fm - 1) * g(3)) / 2 + g(3), top - g(4), '', 'piccolo', 'linfa_luce').setOrigin(0, 0.5).setDepth(6);
       this.barreNemici[n.id] = new Barra(this, p.x - g(10), top - g(1) - 4, g(20), g(1), (q) => (q < PV_BASSI ? TINTA.pericolo : TINTA.positivo), false, 1).setDepth(6);
       // riga nel pannello dei nemici
       const y = BASSO.y + g(2) + i * g(10);
@@ -534,6 +540,7 @@ export class ScenaArena extends Phaser.Scene {
     for (const n of b.nemici) {
       const vivo = M.hp[n.id] > 0;
       this.gocce[n.id].forEach((o, k) => o.setVisible(vivo).setTexture(k < M.ferite[n.id] ? 'goccia_ferita' : 'goccia_vuota'));
+      this.durate[n.id].setText(vivo && M.ferite[n.id] > 0 ? String(M.durata[n.id]) : '');
       this.barreNemici[n.id].setVisible(vivo).imposta(M.hp[n.id] / n.hp_max);
       const r = this.righeNemici[n.id];
       r.nome.setColor(COLORE[vivo ? (isSquarcio(n) ? 'vuoto_luce' : 'testo') : 'testo_spento']);

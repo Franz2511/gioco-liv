@@ -267,13 +267,103 @@ describe('criteri di verifica della specifica (sezione 9)', () => {
 });
 
 describe('altre regole', () => {
-  it('Ferita: 3% dei PV massimi per carica a inizio turno del nemico, ignora la difesa', () => {
-    const b = battaglia([nemico({ hp_max: 200, def: 999 })]);
-    b.nemici[0].ferite = 3;
+  it('41. Ferita: con ATK 30, 3 cariche = 18 danni per turno (6 a carica), ignora la difesa', () => {
+    const b = battaglia([nemico({ hp_max: 200, def: 999 })], { dado: dadoFisso(COLPISCE, COLPISCE, COLPISCE) });
+    for (let i = 0; i < 3; i++) usaAbilita(b, 'stocco', { bersaglio: 'n0' }); // 3 Ferite applicate da Liv (ATK 30)
+    expect(b.nemici[0]).toMatchObject({ ferite: 3, ferite_atk: 30, ferite_durata: 3 });
+    const hp = b.nemici[0].hp;
     const ev = inizioTurno(b, b.nemici[0]);
     expect(ev).toContainEqual({ t: 'sanguina', a: 'n0', valore: 18, cariche: 3 });
-    expect(b.nemici[0].hp).toBe(182);
-    expect(b.nemici[0].ferite).toBe(3); // le cariche non calano da sole
+    expect(b.nemici[0].hp).toBe(hp - 18);
+  });
+
+  it('Ferita: il danno non dipende dai PV del bersaglio', () => {
+    const b = battaglia([nemico({ hp_max: 50 }), nemico({ hp_max: 5000 })]);
+    for (const n of b.nemici) Object.assign(n, { ferite: 2, ferite_atk: 30, ferite_durata: 3 });
+    expect(inizioTurno(b, b.nemici[0])).toContainEqual({ t: 'sanguina', a: 'n0', valore: 12, cariche: 2 });
+    expect(inizioTurno(b, b.nemici[1])).toContainEqual({ t: 'sanguina', a: 'n1', valore: 12, cariche: 2 });
+  });
+
+  it('Ferita: danno per carica minimo 1', () => {
+    const b = battaglia([nemico()]);
+    Object.assign(b.nemici[0], { ferite: 2, ferite_atk: 3, ferite_durata: 3 }); // 20% di 3 = 0.6 → 1
+    expect(inizioTurno(b, b.nemici[0])).toContainEqual({ t: 'sanguina', a: 'n0', valore: 2, cariche: 2 });
+  });
+
+  it('Ferita: dura 3 turni del bersaglio, poi tutte le cariche spariscono', () => {
+    const b = battaglia([nemico()], { dado: dadoFisso(COLPISCE, COLPISCE) });
+    usaAbilita(b, 'stocco', { bersaglio: 'n0' }); usaAbilita(b, 'stocco', { bersaglio: 'n0' });
+    const n = b.nemici[0];
+    inizioTurno(b, n); expect([n.ferite, n.ferite_durata]).toEqual([2, 2]);
+    inizioTurno(b, n); expect([n.ferite, n.ferite_durata]).toEqual([2, 1]);
+    const ev = inizioTurno(b, n);
+    expect(ev.filter((e) => e.t === 'sanguina')).toHaveLength(1); // sanguina anche nel terzo turno
+    expect(ev).toContainEqual({ t: 'ferite_chiuse', a: 'n0' });
+    expect([n.ferite, n.ferite_durata]).toEqual([0, 0]);
+    expect(inizioTurno(b, n).some((e) => e.t === 'sanguina')).toBe(false);
+  });
+
+  it('42. Nemico con 2 Ferite e durata 1 riceve una nuova carica: 3 cariche, durata di nuovo 3', () => {
+    const b = battaglia([nemico()], { dado: dadoFisso(COLPISCE) });
+    Object.assign(b.nemici[0], { ferite: 2, ferite_atk: 30, ferite_durata: 1 });
+    const ev = usaAbilita(b, 'stocco', { bersaglio: 'n0' });
+    expect(b.nemici[0]).toMatchObject({ ferite: 3, ferite_durata: 3 });
+    expect(ev).toContainEqual({ t: 'ferita', a: 'n0', aggiunte: 1, totale: 3, durata: 3 });
+  });
+
+  it('Anche una carica oltre il massimo rinnova la durata', () => {
+    const b = battaglia([nemico()], { dado: dadoFisso(COLPISCE) });
+    Object.assign(b.nemici[0], { ferite: 3, ferite_atk: 30, ferite_durata: 1 });
+    usaAbilita(b, 'stocco', { bersaglio: 'n0' });
+    expect(b.nemici[0]).toMatchObject({ ferite: 3, ferite_durata: 3 });
+  });
+
+  it('43. Assorbire su un nemico con 1 Ferita: effetto calcolato normalmente, poi 0 cariche', () => {
+    const b = battaglia([nemico({ def: 0 })], { dado: dadoFisso(COLPISCE) });
+    Object.assign(b.nemici[0], { ferite: 1, ferite_atk: 30, ferite_durata: 3 });
+    b.liv.hp = 100; b.liv.linfa = 0;
+    const ev = usaAbilita(b, 'assorbire', { bersaglio: 'n0' });
+    expect(danni(ev, 'n0')[0].valore).toBe(18);
+    expect(b.liv).toMatchObject({ linfa: 18, hp: 104 });
+    expect(b.nemici[0]).toMatchObject({ ferite: 0, ferite_durata: 0 });
+    const tipi = ev.map((e) => e.t);
+    expect(tipi.indexOf('ferita')).toBeGreaterThan(tipi.indexOf('cura')); // consuma dopo l'effetto
+  });
+
+  it('Assorbire su un nemico con 3 Ferite ne lascia 2, con la durata invariata', () => {
+    const b = battaglia([nemico()], { dado: dadoFisso(COLPISCE) });
+    Object.assign(b.nemici[0], { ferite: 3, ferite_atk: 30, ferite_durata: 2 });
+    usaAbilita(b, 'assorbire', { bersaglio: 'n0' });
+    expect(b.nemici[0]).toMatchObject({ ferite: 2, ferite_durata: 2 });
+  });
+
+  it('Assorbire mancato non consuma Ferite', () => {
+    const b = battaglia([nemico()], { dado: dadoFisso(MANCA) });
+    Object.assign(b.nemici[0], { ferite: 1, ferite_atk: 30, ferite_durata: 3 });
+    usaAbilita(b, 'assorbire', { bersaglio: 'n0' });
+    expect(b.nemici[0].ferite).toBe(1);
+  });
+
+  it('44. Boss con 3 Ferite da Liv con ATK 30: 9 danni per turno', () => {
+    const b = battaglia([nemico({ tag: ['boss'] })]);
+    Object.assign(b.nemici[0], { ferite: 3, ferite_atk: 30, ferite_durata: 3 });
+    expect(inizioTurno(b, b.nemici[0])).toContainEqual({ t: 'sanguina', a: 'n0', valore: 9, cariche: 3 });
+  });
+
+  it('Boss: metà del danno da Ferita, minimo 1', () => {
+    const b = battaglia([nemico({ tag: ['boss'] })]);
+    Object.assign(b.nemici[0], { ferite: 1, ferite_atk: 5, ferite_durata: 3 }); // 1 → metà 0.5 → 1
+    expect(inizioTurno(b, b.nemici[0])).toContainEqual({ t: 'sanguina', a: 'n0', valore: 1, cariche: 1 });
+  });
+
+  it('Lama di sangue, Scudo ed Emorragia chiudono anche la durata delle Ferite consumate', () => {
+    const b = battaglia([nemico(), nemico()], { livello_liv: 10, dado: dadoFisso(COLPISCE) });
+    b.liv.linfa = 100;
+    for (const n of b.nemici) Object.assign(n, { ferite: 2, ferite_atk: 30, ferite_durata: 3 });
+    usaAbilita(b, 'lama_di_sangue', { fonte: 'n0', bersaglio: 'n1' });
+    expect(b.nemici[0]).toMatchObject({ ferite: 0, ferite_durata: 0 });
+    usaAbilita(b, 'emorragia');
+    expect(b.nemici[1]).toMatchObject({ ferite: 0, ferite_durata: 0 });
   });
 
   it('Ferite massime: 3 sui nemici normali, 5 sulle creature dello squarcio', () => {

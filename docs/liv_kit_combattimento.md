@@ -97,12 +97,15 @@ Stato applicato ai nemici.
 | --- | --- |
 | Cariche massime (nemici normali) | 3 |
 | Cariche massime (creature dello squarcio) | 5 |
-| Danno per carica | 3% di `hp_max` del bersaglio, arrotondato per difetto, minimo 1 |
+| Danno per carica | 20% dell'ATK di chi l'ha applicata (Liv), arrotondato per difetto, minimo 1. Non dipende dai PV del bersaglio |
 | Momento del danno | Inizio del turno del bersaglio |
-| Durata | Permanente finché non viene consumata o il bersaglio muore |
+| Durata | 3 turni del bersaglio. Ogni nuova carica applicata rinnova la durata di **tutte** le cariche a 3. Quando la durata arriva a 0, tutte le cariche spariscono |
+| Boss (`tag: boss`) | Subisce metà del danno da Ferita (per difetto, minimo 1) |
 
-- Le cariche oltre il massimo vengono ignorate.
+- Le cariche oltre il massimo vengono ignorate, ma il tentativo di applicarle rinnova comunque la durata.
 - Il danno da Ferita ignora la difesa.
+- Ordine a inizio turno del bersaglio: prima il danno, poi la durata scende di 1 (quindi le Ferite fanno danno per 3 turni).
+- Esempio: Liv con ATK 30, 3 cariche → 6 a carica, 18 per turno; contro un boss 9.
 
 ## 5. Formula di danno
 
@@ -186,6 +189,9 @@ I nemici con questo tag sono contenitori di linfa rubata.
 - Assorbire: danno ×2. La Linfa recuperata è pari al danno inflitto (già raddoppiato): in totale ×2, non ×4.
 - Ferita: massimo 5 cariche invece di 3.
 
+### 6bis. Tag nemico: boss (`tag: boss`)
+- Ferita: subisce metà del danno da Ferita (arrotondato per difetto, minimo 1).
+
 ## 7. Abilità
 
 ### 7.1 Stocco (`stocco`) — attacco base
@@ -219,7 +225,7 @@ Lore: il sangue uscito da un corpo diventa una lama cristallizzata che Liv può 
 | Bonus squarcio | Contro `tag: squarcio`: danno ×2; la Linfa recuperata resta pari al danno inflitto (quindi raddoppia con lui, totale ×2) |
 | Eccesso | La Linfa oltre `linfa_max` va in `eccesso_linfa` (vedi 3.3) |
 
-Non consuma le cariche di Ferita.
+Dopo aver calcolato il proprio effetto, **consuma 1 carica di Ferita** del bersaglio (se il bersaglio è ancora vivo). Se era l'ultima, la Ferita sparisce. Se Assorbire manca, non consuma nulla.
 
 ### 7.4 Parata (`parata`)
 | Campo | Valore |
@@ -297,7 +303,7 @@ PV, ATK e DIF sono segnaposto per tipo di nemico, marcati `[SEGNAPOSTO]`, finch�
   "stati": {
     "ferita": {
       "cariche_max": 3, "cariche_max_squarcio": 5,
-      "danno_percentuale_hp_max": 0.03, "ignora_difesa": true
+      "danno_percentuale_atk": 0.2, "durata_turni": 3, "riduzione_boss": 0.5, "ignora_difesa": true
     }
   },
   "abilita": {
@@ -360,6 +366,10 @@ PV, ATK e DIF sono segnaposto per tipo di nemico, marcati `[SEGNAPOSTO]`, finch�
 38. Sotto il tetto totale l'equipaggiamento si somma per intero.
 39. I PV a fine scontro sono quelli di inizio dello scontro successivo.
 40. Liv a 0 PV: sconfitta e ritorno all'ultimo salvataggio (livello, PV, squarcio come al salvataggio).
+41. Liv con ATK 30: 3 cariche di Ferita = 18 danni per turno (6 a carica).
+42. Un nemico con 2 Ferite e durata 1 riceve una nuova carica: 3 cariche, durata di nuovo 3.
+43. Assorbire su un nemico con 1 Ferita: effetto calcolato normalmente, poi il nemico resta con 0 cariche.
+44. Boss con 3 Ferite da Liv con ATK 30: 9 danni per turno.
 
 ## 10. Registro delle decisioni
 | Data | Decisione |
@@ -382,3 +392,4 @@ PV, ATK e DIF sono segnaposto per tipo di nemico, marcati `[SEGNAPOSTO]`, finch�
 | 05/12/2026 | Niente rigenerazione di Linfa a ogni turno. La Linfa resta tra uno scontro e l'altro. Il Flusso dell'Oblio diventa un effetto di riposo (Linfa piena al riposo, se il flag è attivo). |
 | 05/12/2026 | I PV restano tra uno scontro e l'altro; il riposo li ricarica. A 0 PV: game over e ritorno all'ultimo salvataggio. |
 | 05/12/2026 | Tetti totali con l'equipaggiamento: Precisione 12, Armatura 9 (sopra i tetti dei punti, 10 e 7). |
+| 05/12/2026 | Ferita: danno per carica 20% dell'ATK di Liv (non più 3% dei PV), durata 3 turni rinnovata da ogni nuova carica; Assorbire consuma 1 carica; tag `boss` con metà del danno da Ferita. |

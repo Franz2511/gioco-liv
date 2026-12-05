@@ -15,7 +15,7 @@ export interface KitLiv {
     critico_naturale: number; mancato_naturale: number; moltiplicatore_critico: number };
   equip_esempio: Record<string, { bonus_precisione: number; bonus_armatura: number }>;
   passive: { flusso_oblio: { effetto: string; attivo: boolean } };
-  stati: { ferita: { cariche_max: number; cariche_max_squarcio: number; danno_percentuale_hp_max: number; ignora_difesa: boolean } };
+  stati: { ferita: { cariche_max: number; cariche_max_squarcio: number; danno_percentuale_atk: number; durata_turni: number; riduzione_boss: number; ignora_difesa: boolean } };
   abilita: Record<'stocco' | 'lama_di_sangue' | 'assorbire' | 'parata' | 'scudo_cristallo' | 'emorragia', AbilitaDati>;
   squarcio: { eccesso_per_punto: number };
 }
@@ -38,7 +38,7 @@ export function problemiKit(k: unknown): string[] {
   servono('liv', ['hp_max', 'atk', 'def', 'spd', 'precisione', 'armatura', 'linfa_max', 'linfa_start']);
   servono('tiro_per_colpire', ['dado', 'soglia_base', 'soglia_min', 'soglia_max', 'diff_livello_max', 'critico_naturale', 'mancato_naturale', 'moltiplicatore_critico']);
   servono('passive.flusso_oblio', ['attivo'], 'booleano');
-  servono('stati.ferita', ['cariche_max', 'cariche_max_squarcio', 'danno_percentuale_hp_max']);
+  servono('stati.ferita', ['cariche_max', 'cariche_max_squarcio', 'danno_percentuale_atk', 'durata_turni', 'riduzione_boss']);
   servono('squarcio', ['eccesso_per_punto']);
   for (const id of ['stocco', 'lama_di_sangue', 'assorbire', 'parata', 'scudo_cristallo', 'emorragia']) {
     const a = o.abilita?.[id];

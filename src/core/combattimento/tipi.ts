@@ -32,6 +32,10 @@ export interface Nemico extends Combattente {
   chiave: string;
   tag: string[];
   ferite: number;
+  /** turni del bersaglio che restano prima che le Ferite si chiudano (0 = nessuna Ferita) */
+  ferite_durata: number;
+  /** ATK di chi ha applicato le Ferite (Liv): decide il danno per carica */
+  ferite_atk: number;
   attacchi: AttaccoNemico[];
   segnaposto: boolean;
 }
@@ -59,7 +63,8 @@ export type Evento =
   | { t: 'costo'; linfa: number }
   | { t: 'tiro'; da: string; a: string; esito: Esito }
   | { t: 'danno'; a: string; valore: number; critico: boolean; assorbito_scudo?: number; parata?: boolean; potenza?: number }
-  | { t: 'ferita'; a: string; aggiunte: number; totale: number }
+  | { t: 'ferita'; a: string; aggiunte: number; totale: number; durata: number }
+  | { t: 'ferite_chiuse'; a: string }
   | { t: 'consuma_ferite'; a: string; cariche: number }
   | { t: 'linfa'; valore: number; entrata: number }
   | { t: 'cura'; valore: number }

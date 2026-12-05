@@ -19,7 +19,7 @@
   "stati": {
     "ferita": {
       "cariche_max": 3, "cariche_max_squarcio": 5,
-      "danno_percentuale_hp_max": 0.03, "ignora_difesa": true
+      "danno_percentuale_atk": 0.2, "durata_turni": 3, "riduzione_boss": 0.5, "ignora_difesa": true
     }
   },
   "abilita": {

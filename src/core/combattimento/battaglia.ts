@@ -61,7 +61,7 @@ export function creaNemico(id: string, chiave: string, d: DatiNemico, livelloLiv
   if (d.precisione == null || d.armatura == null) throw new Error(`Nemico "${chiave}": Precisione e Armatura vanno calcolate prima (completaNemico)`);
   return { id, chiave, nome: d.nome, livello: d.livello === 'come_liv' ? livelloLiv : d.livello,
     hp: d.hp_max, hp_max: d.hp_max, atk: d.atk, def: d.def, spd: d.spd, precisione: d.precisione, armatura: d.armatura,
-    equip: [], ct: 0, tag: [...d.tag], attacchi: d.attacchi.map((a) => ({ ...a })), ferite: 0, segnaposto: !!d.segnaposto };
+    equip: [], ct: 0, tag: [...d.tag], attacchi: d.attacchi.map((a) => ({ ...a })), ferite: 0, ferite_durata: 0, ferite_atk: 0, segnaposto: !!d.segnaposto };
 }
 
 export function creaBattaglia(kit: KitLiv, nemici: { chiave: string; dati: DatiNemico }[], o: OpzioniBattaglia): Battaglia {
@@ -83,6 +83,7 @@ export function creaBattaglia(kit: KitLiv, nemici: { chiave: string; dati: DatiN
 export const vivi = (b: Battaglia) => b.nemici.filter((n) => n.hp > 0);
 export const feriti = (b: Battaglia) => vivi(b).filter((n) => n.ferite >= 1);
 export const isSquarcio = (n: Nemico) => n.tag.includes('squarcio');
+export const isBoss = (n: Nemico) => n.tag.includes('boss');
 
 /** Formula di danno (specifica 5). */
 export function dannoBase(potenza: number, atk: number, def: number): number {
@@ -94,15 +95,28 @@ export function feriteMax(b: Battaglia, n: Nemico): number {
   return isSquarcio(n) ? f.cariche_max_squarcio : f.cariche_max;
 }
 
-function aggiungiFerite(b: Battaglia, n: Nemico, quante: number, ev: Evento[]) {
+/** Applica Ferite: ogni nuova carica rinnova la durata di tutte le cariche. */
+function aggiungiFerite(b: Battaglia, n: Nemico, quante: number, atk: number, ev: Evento[]) {
   if (n.hp <= 0) return;
   const prima = n.ferite;
   n.ferite = Math.min(feriteMax(b, n), n.ferite + quante);
-  ev.push({ t: 'ferita', a: n.id, aggiunte: n.ferite - prima, totale: n.ferite });
+  n.ferite_durata = b.kit.stati.ferita.durata_turni;
+  n.ferite_atk = atk;
+  ev.push({ t: 'ferita', a: n.id, aggiunte: n.ferite - prima, totale: n.ferite, durata: n.ferite_durata });
 }
 
+/** Tutte le cariche spariscono (consumate, chiuse o bersaglio sconfitto). */
+function azzeraFerite(n: Nemico) { n.ferite = 0; n.ferite_durata = 0; }
+
+/** Danno per carica: 20% dell'ATK di chi ha applicato la Ferita, per difetto, minimo 1. */
 export function dannoFeritaPerCarica(b: Battaglia, n: Nemico): number {
-  return Math.max(1, Math.floor(n.hp_max * b.kit.stati.ferita.danno_percentuale_hp_max));
+  return Math.max(1, Math.floor(n.ferite_atk * b.kit.stati.ferita.danno_percentuale_atk));
+}
+
+/** Danno da Ferita a inizio turno: per carica × cariche; i boss ne subiscono metà (per difetto, minimo 1). Ignora la difesa. */
+export function dannoFerita(b: Battaglia, n: Nemico): number {
+  const tot = dannoFeritaPerCarica(b, n) * n.ferite;
+  return isBoss(n) ? Math.max(1, Math.floor(tot * b.kit.stati.ferita.riduzione_boss)) : tot;
 }
 
 function trova(b: Battaglia, id: string | undefined): Nemico {
@@ -120,7 +134,7 @@ function tira(b: Battaglia, da: Combattente, a: Combattente, ev: Evento[]): Esit
 function colpisciNemico(n: Nemico, valore: number, critico: boolean, ev: Evento[], potenza?: number) {
   n.hp = Math.max(0, n.hp - valore);
   ev.push({ t: 'danno', a: n.id, valore, critico, ...(potenza !== undefined ? { potenza } : {}) });
-  if (n.hp === 0) { n.ferite = 0; ev.push({ t: 'sconfitto', chi: n.id }); }
+  if (n.hp === 0) { azzeraFerite(n); ev.push({ t: 'sconfitto', chi: n.id }); }
 }
 
 /** La linfa oltre il massimo non si perde: diventa eccesso, e ogni 10 punti lo squarcio cresce (nascosto). */
@@ -208,7 +222,7 @@ export function usaAbilita(b: Battaglia, id: IdAbilita, s: Scelta = {}): Evento[
     if (e !== 'mancato') {
       const crit = e === 'critico';
       colpisciNemico(n, dannoBase(a.potenza, L.atk, n.def) * (crit ? molt(b) : 1), crit, ev);
-      aggiungiFerite(b, n, a.applica_ferita, ev);
+      aggiungiFerite(b, n, a.applica_ferita, L.atk, ev);
     }
   } else if (id === 'assorbire') {
     const n = trova(b, s.bersaglio), a = par(b, 'assorbire', 'potenza', 'cura_percentuale', 'molt_squarcio');
@@ -225,6 +239,12 @@ export function usaAbilita(b: Battaglia, id: IdAbilita, s: Scelta = {}): Evento[
       const cura = Math.min(L.hp_max - L.hp, Math.floor(inflitto * a.cura_percentuale));
       L.hp += cura;
       ev.push({ t: 'cura', valore: cura });
+      // poi consuma 1 carica di Ferita del bersaglio (decisione del 05/12/2026)
+      if (n.hp > 0 && n.ferite > 0) {
+        n.ferite -= 1;
+        if (!n.ferite) n.ferite_durata = 0;
+        ev.push({ t: 'ferita', a: n.id, aggiunte: -1, totale: n.ferite, durata: n.ferite_durata });
+      }
     }
   } else if (id === 'lama_di_sangue') {
     const f = trova(b, s.fonte), n = trova(b, s.bersaglio), a = par(b, 'lama_di_sangue', 'potenza_base', 'potenza_per_carica');
@@ -232,7 +252,7 @@ export function usaAbilita(b: Battaglia, id: IdAbilita, s: Scelta = {}): Evento[
     if (e !== 'mancato') {
       const cariche = f.ferite;
       const potenza = arrotonda(a.potenza_base + a.potenza_per_carica * cariche);
-      f.ferite = 0;
+      azzeraFerite(f);
       ev.push({ t: 'consuma_ferite', a: f.id, cariche });
       const crit = e === 'critico';
       colpisciNemico(n, dannoBase(potenza, L.atk, n.def) * (crit ? molt(b) : 1), crit, ev, potenza);
@@ -243,7 +263,7 @@ export function usaAbilita(b: Battaglia, id: IdAbilita, s: Scelta = {}): Evento[
   } else if (id === 'scudo_cristallo') {
     const f = trova(b, s.fonte), a = par(b, 'scudo_cristallo', 'scudo_base', 'scudo_per_carica', 'durata_turni');
     const cariche = f.ferite;
-    f.ferite = 0;
+    azzeraFerite(f);
     ev.push({ t: 'consuma_ferite', a: f.id, cariche });
     L.scudo = { valore: a.scudo_base + a.scudo_per_carica * cariche, turni: a.durata_turni }; // sostituisce, non somma
     ev.push({ t: 'scudo', valore: L.scudo.valore, turni: L.scudo.turni });
@@ -253,7 +273,7 @@ export function usaAbilita(b: Battaglia, id: IdAbilita, s: Scelta = {}): Evento[
       const potenza = arrotonda(a.potenza_base + a.potenza_per_carica * n.ferite);
       const cariche = n.ferite;
       colpisciNemico(n, dannoBase(potenza, L.atk, n.def), false, ev, potenza);
-      n.ferite = 0;
+      azzeraFerite(n);
       ev.push({ t: 'consuma_ferite', a: n.id, cariche });
     }
   }
@@ -311,7 +331,7 @@ function contrattacco(b: Battaglia, n: Nemico, tipo: TipoAttacco, ev: Evento[]) 
   if (e === 'mancato') return; // nessuna Ferita; la riduzione della Parata resta
   const crit = e === 'critico';
   colpisciNemico(n, dannoBase(P.potenza_contrattacco, L.atk, n.def) * (crit ? molt(b) : 1), crit, ev);
-  aggiungiFerite(b, n, P.applica_ferita, ev);
+  aggiungiFerite(b, n, P.applica_ferita, L.atk, ev);
 }
 
 /** Turno del nemico: per ora sceglie l'attacco a caso (l'intelligenza dei nemici arriva in Fase 5). */
@@ -360,7 +380,7 @@ export function anteprimaTurni(b: Battaglia, quanti: number): string[] {
 /**
  * Inizio del turno.
  * Liv: finisce la Parata, il contatore dello Scudo scende (a 0 sparisce). La Linfa non si rigenera.
- * Nemico: le Ferite sanguinano (nessun tiro, ignora la difesa).
+ * Nemico: le Ferite sanguinano (nessun tiro, ignora la difesa), poi la loro durata scende di 1.
  */
 export function inizioTurno(b: Battaglia, c: Combattente): Evento[] {
   const ev: Evento[] = [];
@@ -372,10 +392,15 @@ export function inizioTurno(b: Battaglia, c: Combattente): Evento[] {
     const n = c as Nemico;
     if (n.ferite > 0 && n.hp > 0) {
       const cariche = n.ferite;
-      const valore = dannoFeritaPerCarica(b, n) * cariche;
+      const valore = dannoFerita(b, n);
       n.hp = Math.max(0, n.hp - valore);
       ev.push({ t: 'sanguina', a: n.id, valore, cariche });
-      if (n.hp === 0) { n.ferite = 0; ev.push({ t: 'sconfitto', chi: n.id }); }
+      if (n.hp === 0) { azzeraFerite(n); ev.push({ t: 'sconfitto', chi: n.id }); }
+      else {
+        // le Ferite durano 3 turni del bersaglio: a 0 si chiudono tutte
+        n.ferite_durata -= 1;
+        if (n.ferite_durata <= 0) { azzeraFerite(n); ev.push({ t: 'ferite_chiuse', a: n.id }); }
+      }
     }
   }
   controllaFine(b);

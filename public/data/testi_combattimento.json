@@ -3,11 +3,11 @@
   "abilita": {
     "stocco": {
       "nome": "Stocco",
-      "aiuto": "Colpo base. Applica 1 Ferita."
+      "aiuto": "Colpo base. Applica 1 Ferita (dura 3 turni del nemico)."
     },
     "assorbire": {
       "nome": "Assorbire",
-      "aiuto": "Su un nemico ferito: danno, Linfa pari al danno, PV pari a un quarto."
+      "aiuto": "Su un nemico ferito: danno, Linfa pari al danno, PV pari a un quarto. Consuma 1 Ferita."
     },
     "lama_di_sangue": {
       "nome": "Lama di sangue",
@@ -73,7 +73,8 @@
     "esperienza": "Esperienza +{n}.",
     "livello": "Liv sale al livello {n}! Punti da spendere: {punti}.",
     "riposo": "Liv riposa. Partita salvata.",
-    "riposo_non_salvato": "Liv riposa. Il browser non permette di salvare: la partita resta in memoria."
+    "riposo_non_salvato": "Liv riposa. Il browser non permette di salvare: la partita resta in memoria.",
+    "ferite_chiuse": "Le Ferite di {chi} si chiudono."
   },
   "arena": {
     "titolo": "Arena di prova",
