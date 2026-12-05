@@ -22,6 +22,8 @@ export interface DatiNemico {
   /** Se mancano, si calcolano dal livello (crescita.ts, completaNemico). */
   precisione?: number; armatura?: number;
   tag: string[]; attacchi: AttaccoNemico[]; segnaposto?: boolean;
+  /** chiavi nel manifest delle risorse (public/data/risorse.json) */
+  sprite?: string; ritratto?: string;
 }
 
 /** Statistiche di Liv già calcolate dalla crescita (livello, punti spesi). */
@@ -34,14 +36,23 @@ export interface OpzioniBattaglia {
   equip_liv?: Equipaggiamento[];
   /** Linfa con cui Liv entra in battaglia (quella rimasta dallo scontro precedente). Senza: linfa_start. */
   linfa_iniziale?: number;
+  /** PV con cui Liv entra in battaglia (quelli rimasti dallo scontro precedente). Senza: pieni. */
+  hp_iniziale?: number;
+  /** Tetti sul valore totale di Precisione e Armatura (statistica + equipaggiamento). */
+  tetti_liv?: { precisione?: number; armatura?: number };
   eventi_storia?: Iterable<string>;
   progressi?: Progressi;
   dado: Dado;
 }
 
-export function creaLiv(kit: KitLiv, livello = 1, equip: Equipaggiamento[] = [], stat: StatisticheLiv = kit.liv, linfa = kit.liv.linfa_start): Liv {
-  const L = stat;
-  return { id: 'liv', nome: 'Liv', livello, hp: L.hp_max, hp_max: L.hp_max, atk: L.atk, def: L.def, spd: L.spd,
+export interface OpzioniLiv {
+  livello?: number; equip?: Equipaggiamento[]; stat?: StatisticheLiv; linfa?: number; hp?: number;
+  tetti?: { precisione?: number; armatura?: number };
+}
+
+export function creaLiv(kit: KitLiv, o: OpzioniLiv = {}): Liv {
+  const L = o.stat ?? kit.liv, livello = o.livello ?? 1, equip = o.equip ?? [], linfa = o.linfa ?? kit.liv.linfa_start;
+  return { id: 'liv', nome: 'Liv', livello, hp: Math.max(1, Math.min(o.hp ?? L.hp_max, L.hp_max)), hp_max: L.hp_max, tetti: o.tetti, atk: L.atk, def: L.def, spd: L.spd,
     precisione: L.precisione, armatura: L.armatura, equip, ct: 0,
     linfa: Math.max(0, Math.min(linfa, L.linfa_max)), linfa_max: L.linfa_max, parata: false, scudo: null };
 }
@@ -54,7 +65,7 @@ export function creaNemico(id: string, chiave: string, d: DatiNemico, livelloLiv
 }
 
 export function creaBattaglia(kit: KitLiv, nemici: { chiave: string; dati: DatiNemico }[], o: OpzioniBattaglia): Battaglia {
-  const liv = creaLiv(kit, o.livello_liv ?? 1, o.equip_liv ?? [], o.stat_liv, o.linfa_iniziale);
+  const liv = creaLiv(kit, { livello: o.livello_liv, equip: o.equip_liv, stat: o.stat_liv, linfa: o.linfa_iniziale, hp: o.hp_iniziale, tetti: o.tetti_liv });
   const lista = nemici.map((n, i) => creaNemico('n' + i, n.chiave, n.dati, liv.livello));
   // nomi uguali: "Nemico A", "Nemico B"
   const conta = new Map<string, number>();

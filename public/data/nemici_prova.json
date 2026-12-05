@@ -5,28 +5,69 @@
       "nome": "Bersaglio",
       "segnaposto": true,
       "livello": "come_liv",
-      "hp_max": 120, "atk": 20, "def": 6, "spd": 30,
+      "hp_max": 120,
+      "atk": 20,
+      "def": 6,
+      "spd": 30,
       "tag": [],
       "attacchi": [
-        { "id": "colpo", "nome": "Colpo", "tipo": "mischia", "potenza": 1.0 },
-        { "id": "lancio", "nome": "Lancio", "tipo": "distanza", "potenza": 0.8 }
-      ]
+        {
+          "id": "colpo",
+          "nome": "Colpo",
+          "tipo": "mischia",
+          "potenza": 1.0
+        },
+        {
+          "id": "lancio",
+          "nome": "Lancio",
+          "tipo": "distanza",
+          "potenza": 0.8
+        }
+      ],
+      "sprite": "nemico_base",
+      "ritratto": "ritratto_base"
     },
     "creatura_squarcio": {
       "nome": "Creatura dello squarcio",
       "segnaposto": true,
       "livello": "come_liv",
-      "hp_max": 100, "atk": 22, "def": 4, "spd": 36,
-      "tag": ["squarcio"],
+      "hp_max": 100,
+      "atk": 22,
+      "def": 4,
+      "spd": 36,
+      "tag": [
+        "squarcio"
+      ],
       "attacchi": [
-        { "id": "morso", "nome": "Morso", "tipo": "mischia", "potenza": 1.0 },
-        { "id": "risucchio", "nome": "Risucchio", "tipo": "linfa", "potenza": 0.9 }
-      ]
+        {
+          "id": "morso",
+          "nome": "Morso",
+          "tipo": "mischia",
+          "potenza": 1.0
+        },
+        {
+          "id": "risucchio",
+          "nome": "Risucchio",
+          "tipo": "linfa",
+          "potenza": 0.9
+        }
+      ],
+      "sprite": "creatura_squarcio",
+      "ritratto": "ritratto_creatura"
     }
   },
   "incontri": {
-    "arena_misto": ["bersaglio_base", "creatura_squarcio", "bersaglio_base"],
-    "arena_base": ["bersaglio_base"],
-    "arena_squarcio": ["creatura_squarcio", "creatura_squarcio"]
+    "arena_misto": [
+      "bersaglio_base",
+      "creatura_squarcio",
+      "bersaglio_base"
+    ],
+    "arena_base": [
+      "bersaglio_base"
+    ],
+    "arena_squarcio": [
+      "creatura_squarcio",
+      "creatura_squarcio"
+    ]
   }
 }

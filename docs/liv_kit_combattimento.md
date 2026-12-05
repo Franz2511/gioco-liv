@@ -45,7 +45,8 @@ A ogni livello guadagnato: **4 punti**. Il giocatore li distribuisce in una sche
 | Armatura | +1 Armatura | 3 punti | Armatura massima 7 |
 
 - I nomi degli attributi sono provvisori: li conferma Francesco.
-- Il tetto vale per la statistica di Liv (base + crescita + acquisti). I bonus dell'equipaggiamento (`bonus_precisione`, `bonus_armatura`) si sommano a parte nel tiro per colpire e non contano per il tetto. `[DA CONFERMARE con Francesco]`
+- I tetti della tabella valgono per la statistica che Liv sviluppa con i punti (base + acquisti).
+- L'equipaggiamento (`bonus_precisione`, `bonus_armatura`) si somma oltre quel tetto, ma il valore finale usato nel tiro per colpire (statistica + equipaggiamento) ha un **tetto totale**: **Precisione 12**, **Armatura 9**.
 
 ### Riallocazione
 Un personaggio specifico (`[DA DEFINIRE con Francesco, ipotesi: una salassatrice]`) azzera tutti i punti spesi e li restituisce da ridistribuire. La crescita automatica non viene toccata. Ha un costo `[SEGNAPOSTO: valuta o oggetto raro]`. Disponibile dal capitolo 1.
@@ -76,6 +77,12 @@ Un personaggio specifico (`[DA DEFINIRE con Francesco, ipotesi: una salassatrice
 - Ogni volta che `squarcio` aumenta, a schermo compare per 5 secondi, in rosso e in dissolvenza, la scritta "Gli squarci aumentano". Nessun numero: il giocatore capisce solo che qualcosa sta accadendo.
 - Anche il Flusso dell'Oblio non si nomina mai a schermo: al riposo la Linfa torna piena e basta.
 - Effetti (da implementare in seguito): aumenta frequenza e forza degli incontri con le creature dello squarcio; condiziona il finale.
+
+### 3.3bis PV tra un combattimento e l'altro, salvataggio e game over
+- I PV **non** si ricaricano tra uno scontro e l'altro, come nei vecchi Final Fantasy: Liv inizia ogni scontro con i PV che aveva alla fine del precedente.
+- PV e Linfa tornano al massimo solo con il riposo (3.2) e con gli oggetti.
+- Si salva ai punti di salvataggio (il riposo). Tutto ciò che succede dopo resta in memoria fino al salvataggio successivo.
+- Se Liv arriva a 0 PV: **game over** e ritorno all'ultimo salvataggio.
 
 ### 3.4 Ordine dei turni
 - A carica, come in Final Fantasy X: ogni personaggio accumula carica in base alla propria `spd` e agisce quando la carica è piena. Chi è più veloce agisce più spesso.
@@ -348,6 +355,11 @@ PV, ATK e DIF sono segnaposto per tipo di nemico, marcati `[SEGNAPOSTO]`, finch�
 33. Riposo con `flusso_oblio_attivo = true`: PV e Linfa pieni.
 34. Riposo con `flusso_oblio_attivo = false`: PV pieni, Linfa invariata.
 35. La Linfa a fine scontro è quella di inizio dello scontro successivo; `linfa_start` solo nel primo.
+36. Tetti totali (statistica + equipaggiamento): Precisione 12, Armatura 9.
+37. Al tetto dei punti (Precisione 10, Armatura 7) l'equipaggiamento si somma fino al tetto totale: 10 + 4 → 12; 7 + 5 → 9.
+38. Sotto il tetto totale l'equipaggiamento si somma per intero.
+39. I PV a fine scontro sono quelli di inizio dello scontro successivo.
+40. Liv a 0 PV: sconfitta e ritorno all'ultimo salvataggio (livello, PV, squarcio come al salvataggio).
 
 ## 10. Registro delle decisioni
 | Data | Decisione |
@@ -368,3 +380,5 @@ PV, ATK e DIF sono segnaposto per tipo di nemico, marcati `[SEGNAPOSTO]`, finch�
 | 05/12/2026 | Crescita di Liv: livello massimo 15, crescita automatica, punti statistica, riallocazione, esperienza (sezione 2bis). |
 | 05/12/2026 | Nemici: Precisione e Armatura in base al livello (sezione 7ter). |
 | 05/12/2026 | Niente rigenerazione di Linfa a ogni turno. La Linfa resta tra uno scontro e l'altro. Il Flusso dell'Oblio diventa un effetto di riposo (Linfa piena al riposo, se il flag è attivo). |
+| 05/12/2026 | I PV restano tra uno scontro e l'altro; il riposo li ricarica. A 0 PV: game over e ritorno all'ultimo salvataggio. |
+| 05/12/2026 | Tetti totali con l'equipaggiamento: Precisione 12, Armatura 9 (sopra i tetti dei punti, 10 e 7). |

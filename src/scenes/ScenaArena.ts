@@ -1,19 +1,23 @@
 import Phaser from 'phaser';
 import type { FileNemici, KitLiv } from '../core/dati';
-import { archivioBrowser } from '../core/archivio';
-import { Salvataggi, type DatiSalvataggio } from '../core/salvataggio';
+import type { Partita } from '../core/partita';
 import {
   anteprimaTurni, candidati, creaBattaglia, inizioTurno, isSquarcio, menu, prossimoTurno, scelteRichieste,
   turnoNemico, usaAbilita, type Scelta,
 } from '../core/combattimento/battaglia';
 import { d20 } from '../core/combattimento/tiro';
-import { flussoAttivo, linfaDiPartenza, riposa } from '../core/riposo';
-import { aggiungiEsperienza, completaNemico, espBattaglia, schedaAlLivello, statistiche, type DatiCrescita } from '../core/crescita';
 import type { Battaglia, Evento, IdAbilita, Nemico } from '../core/combattimento/tipi';
+import {
+  aggiungiEsperienza, completaNemico, espBattaglia, schedaAlLivello, statistiche, tettiTotali, type DatiCrescita,
+} from '../core/crescita';
+import { flussoAttivo, linfaDiPartenza, riposa } from '../core/riposo';
+import { ANIMAZIONE, COLORE, COLPO_FORTE, CONTORNO, EFFETTI, PIXEL, PV_BASSI, SCHERMO, TINTA, g, stile, type NomeColore } from '../tema';
+import { Avvisi, Barra, Cursore, entra, finestra, testo, vaiA } from '../ui/componenti';
 
 /* =====================================================================================
-   Fase 1 · Arena di prova. Grafica segnaposto: solo forme e colori.
+   Fase 1 · Arena di prova. Grafica segnaposto (dal manifest delle risorse), interfaccia dal tema.
    Il tempo dei turni avanza solo quando nessuno deve scegliere (turni a carica stile FFX).
+   La partita vive in memoria: si salva solo riposando (R). Game over → ultimo salvataggio.
    ===================================================================================== */
 
 export interface TestiCombattimento {
@@ -22,36 +26,39 @@ export interface TestiCombattimento {
   etichette: Record<string, string>;
   esiti: Record<string, string>;
   messaggi: Record<string, string> & { non_disponibile: Record<string, string> };
+  fine: Record<string, string>;
   arena: Record<string, string>;
 }
 
-const W = 480;
-const COL = {
-  testo: '#efe4d0', grigio: '#7d7486', oro: '#e8b64a', rosso: '#d8483a', verde: '#7fcf7a', viola: '#b48ad8',
-  finestra: 0x14101e, bordo: 0x8c7a5a, pv: 0x6fbf5a, pvBasso: 0xd8483a, linfa: 0xd29a3a, scudo: 0x9ad8e8,
-};
-const FONT = { fontFamily: 'monospace', fontSize: '10px', color: COL.testo };
+const W = SCHERMO.larghezza;
+const P = PIXEL.scala;
 const LIVELLI = [1, 5, 10, 15]; // scorciatoia dell'arena (tasto L)
 const INCONTRI = ['arena_misto', 'arena_base', 'arena_squarcio'];
-const PASSO = 420; // ms tra un evento e il successivo
+
+// disposizione (multipli di 8)
+const FILA = { x: g(3), y: g(3), w: W - g(6), h: g(12), slot: g(23), primo: g(22) };
+const MSG = { x: g(45), y: g(17), w: W - g(90), h: g(8) };
+const BASSO = { y: g(98), h: g(34) };
+const PAN_NEMICI = { x: g(3), w: g(70) };
+const PAN_COMANDI = { x: g(119), w: g(60) };
+const PAN_LIV = { x: g(182), w: W - g(182) - g(3) };
+const RIGA_MENU = g(5);
 
 type Stato =
   | { k: 'attesa' }
   | { k: 'menu'; idx: number }
   | { k: 'scelta'; id: IdAbilita; ruoli: ('fonte' | 'bersaglio')[]; passo: number; idx: number; scelta: Scelta }
-  | { k: 'fine' };
+  | { k: 'fine'; esito: 'vittoria' | 'sconfitta' };
 
-/** Valori mostrati a schermo: seguono gli eventi uno alla volta, così le barre si muovono con le animazioni. */
+/** Valori mostrati a schermo: seguono gli eventi uno alla volta, così barre e numeri si muovono con le animazioni. */
 interface Mostrato { hp: Record<string, number>; ferite: Record<string, number>; linfa: number; parata: boolean; scudo: { valore: number; turni: number } | null }
 
 export class ScenaArena extends Phaser.Scene {
   private kit!: KitLiv;
   private nemiciDati!: FileNemici;
   private T!: TestiCombattimento;
-  private salvataggi!: Salvataggi;
-  private salvato!: DatiSalvataggio;
-
   private cr!: DatiCrescita;
+  private partita!: Partita;
   private incontro = 0;
 
   private b!: Battaglia;
@@ -60,13 +67,21 @@ export class ScenaArena extends Phaser.Scene {
   private turnoDi = '';
 
   // grafica
-  private strati!: Phaser.GameObjects.Container;
-  private corpi: Record<string, Phaser.GameObjects.Container> = {};
-  private g!: Phaser.GameObjects.Graphics;
-  private testi: Record<string, Phaser.GameObjects.Text> = {};
-  private vociMenu: Phaser.GameObjects.Text[] = [];
-  private fila: Phaser.GameObjects.Text[] = [];
-  private cursore!: Phaser.GameObjects.Text;
+  private campo!: Phaser.GameObjects.Container;
+  private corpi: Record<string, Phaser.GameObjects.Image> = {};
+  private sopra!: Phaser.GameObjects.Graphics;       // ombre, scudo, parata, selezioni
+  private gocce: Record<string, Phaser.GameObjects.Image[]> = {};
+  private barreNemici: Record<string, Barra> = {};
+  private righeNemici: Record<string, { nome: Phaser.GameObjects.Text; pv: Phaser.GameObjects.Text; barra: Barra }> = {};
+  private filaSlot: { ritratto: Phaser.GameObjects.Image; nome: Phaser.GameObjects.Text }[] = [];
+  private filaEvidenza!: Phaser.GameObjects.Graphics;
+  private vociMenu: { nome: Phaser.GameObjects.Text; costo: Phaser.GameObjects.Text }[] = [];
+  private msg!: Phaser.GameObjects.Text;
+  private testoOpzioni!: Phaser.GameObjects.Text;
+  private liv!: { titolo: Phaser.GameObjects.Text; pv: Phaser.GameObjects.Text; lf: Phaser.GameObjects.Text; stati: Phaser.GameObjects.Text; barraPv: Barra; barraLf: Barra };
+  private cursore!: Cursore;
+  private avvisi!: Avvisi;
+  private pannelloFine?: Phaser.GameObjects.Container;
 
   constructor() { super('arena'); }
 
@@ -74,44 +89,56 @@ export class ScenaArena extends Phaser.Scene {
     this.kit = this.cache.json.get('kit');
     this.nemiciDati = this.cache.json.get('nemici');
     this.T = this.cache.json.get('testi');
-    this.salvataggi = new Salvataggi(archivioBrowser());
-    this.salvato = this.salvataggi.carica().dati;
     this.cr = this.cache.json.get('crescita');
+    this.partita = this.registry.get('partita');
     // la scena può ripartire (ritorno dalla crescita): si ricomincia con la grafica pulita
-    this.corpi = {}; this.testi = {}; this.vociMenu = []; this.fila = [];
+    this.corpi = {}; this.gocce = {}; this.barreNemici = {}; this.righeNemici = {}; this.filaSlot = []; this.vociMenu = [];
+    this.pannelloFine = undefined;
 
+    entra(this);
     this.costruisciInterfaccia();
     this.collegaComandi();
     this.nuovaBattaglia();
   }
 
+  private get dati() { return this.partita.dati; }
+  private get flusso() { return flussoAttivo(this.kit, this.dati.flag); }
+
   // ------------------------------------------------------------------ battaglia
 
   private nuovaBattaglia() {
-    const elenco = this.nemiciDati.incontri[INCONTRI[this.incontro]];
-    // i progressi (squarcio, eccesso di linfa) vengono dal salvataggio e ci tornano dopo ogni azione
-    const scheda = this.salvato.liv;
+    this.pannelloFine?.destroy(); this.pannelloFine = undefined;
+    this.time.removeAllEvents();
+    const scheda = this.dati.liv;
     const stat = statistiche(this.kit, this.cr, scheda);
+    const elenco = this.nemiciDati.incontri[INCONTRI[this.incontro]];
     this.b = creaBattaglia(this.kit, elenco.map((chiave) => ({ chiave, dati: completaNemico(this.cr, this.nemiciDati.nemici[chiave], scheda.livello) })), {
-      // la Linfa non si azzera tra uno scontro e l'altro: si riparte da quella rimasta
-      livello_liv: scheda.livello, stat_liv: stat, linfa_iniziale: linfaDiPartenza(this.kit, scheda.linfa, stat.linfa_max), dado: d20,
-      progressi: { squarcio: this.salvato.squarcio, eccesso_linfa: this.salvato.eccesso_linfa },
+      livello_liv: scheda.livello, stat_liv: stat, tetti_liv: tettiTotali(this.cr), dado: d20,
+      // PV e Linfa non si azzerano tra uno scontro e l'altro
+      hp_iniziale: scheda.hp ?? undefined,
+      linfa_iniziale: linfaDiPartenza(this.kit, scheda.linfa, stat.linfa_max),
+      progressi: { squarcio: this.dati.squarcio, eccesso_linfa: this.dati.eccesso_linfa },
     });
     const L = this.b.liv;
     this.M = { hp: Object.fromEntries([L, ...this.b.nemici].map((c) => [c.id, c.hp])),
       ferite: Object.fromEntries(this.b.nemici.map((n) => [n.id, 0])), linfa: L.linfa, parata: false, scudo: null };
-    this.disegnaCorpi();
+    this.turnoDi = '';
+    this.disegnaCampo();
+    this.liv.barraPv.imposta(L.hp / L.hp_max, false);
+    this.liv.barraLf.imposta(L.linfa / L.linfa_max, false);
     this.messaggio(this.T.arena.titolo);
     this.stato = { k: 'attesa' };
     this.aggiorna();
     this.time.delayedCall(500, () => this.avanza());
   }
 
-  private salva() {
-    this.salvato.liv.linfa = this.b.liv.linfa;
-    this.salvato.squarcio = this.b.progressi.squarcio;
-    this.salvato.eccesso_linfa = this.b.progressi.eccesso_linfa;
-    this.salvataggi.salva(this.salvato);
+  /** Riporta nella partita (in memoria) ciò che la battaglia ha cambiato. Il salvataggio vero avviene solo al riposo. */
+  private registra() {
+    const s = this.dati.liv;
+    s.hp = this.b.liv.hp;
+    s.linfa = this.b.liv.linfa;
+    this.dati.squarcio = this.b.progressi.squarcio;
+    this.dati.eccesso_linfa = this.b.progressi.eccesso_linfa;
   }
 
   /** Fa scorrere il tempo fino al prossimo turno. */
@@ -121,7 +148,7 @@ export class ScenaArena extends Phaser.Scene {
     if (!chi) return this.chiudi();
     this.turnoDi = chi.id;
     const ev = inizioTurno(this.b, chi);
-    this.salva();
+    this.registra();
     this.aggiorna();
     this.riproduci(ev, () => {
       if (this.b.fine) return this.chiudi();
@@ -132,7 +159,7 @@ export class ScenaArena extends Phaser.Scene {
       } else {
         this.time.delayedCall(250, () => {
           const evN = turnoNemico(this.b, chi as Nemico);
-          this.salva();
+          this.registra();
           this.riproduci(evN, () => this.avanza());
         });
       }
@@ -141,31 +168,57 @@ export class ScenaArena extends Phaser.Scene {
 
   private esegui(id: IdAbilita, scelta: Scelta) {
     this.stato = { k: 'attesa' };
+    this.cursore.nascondi();
     const ev = usaAbilita(this.b, id, scelta);
-    this.salva();
+    this.registra();
     this.messaggio(this.f('usa', { abilita: this.T.abilita[id].nome }));
     this.aggiorna();
-    const lunga = id !== 'parata';
-    if (lunga) this.affondo('liv');
-    this.time.delayedCall(lunga ? 260 : 0, () => this.riproduci(ev, () => this.avanza()));
+    const attacca = id !== 'parata';
+    if (attacca) this.affondo('liv');
+    this.time.delayedCall(attacca ? 260 : 0, () => this.riproduci(ev, () => this.avanza()));
   }
 
   private chiudi() {
-    this.stato = { k: 'fine' };
+    const esito = this.b.fine === 'vittoria' ? 'vittoria' : 'sconfitta';
+    this.stato = { k: 'fine', esito };
     this.sincronizza();
     this.aggiorna();
-    const M = this.T.messaggi, righe: string[] = [];
-    if (this.b.fine === 'vittoria') {
+    const F = this.T.fine, righe: { t: string; c: NomeColore }[] = [];
+    if (esito === 'vittoria') {
       const esp = espBattaglia(this.cr, this.b);
-      const saliti = aggiungiEsperienza(this.cr, this.salvato.liv, esp);
-      this.salva();
-      righe.push(M.vittoria + ' ' + this.f('esperienza', { n: esp }));
-      if (saliti) righe.push(this.f('livello', { n: this.salvato.liv.livello, punti: this.salvato.liv.punti_liberi }));
-    } else righe.push(M.sconfitta);
-    righe.push(this.T.arena.ricomincia);
-    righe.forEach((r, i) => this.time.delayedCall(i * 1800, () => { if (this.stato.k === 'fine') this.messaggio(r); }));
+      const saliti = aggiungiEsperienza(this.cr, this.dati.liv, esp);
+      this.registra();
+      righe.push({ t: this.f('esperienza', { n: esp }), c: 'testo' });
+      if (saliti) righe.push({ t: this.f('livello', { n: this.dati.liv.livello, punti: this.dati.liv.punti_liberi }), c: 'positivo' });
+      righe.push({ t: F.continua, c: 'testo_spento' });
+    } else {
+      righe.push({ t: F.ritorno, c: 'testo_spento' });
+    }
+    this.time.delayedCall(400, () => this.mostraFine(esito === 'vittoria' ? F.vittoria : F.sconfitta, esito === 'vittoria' ? 'oro_antico' : 'pericolo', righe));
   }
 
+  private mostraFine(titolo: string, colore: NomeColore, righe: { t: string; c: NomeColore }[]) {
+    // nella zona libera del campo, tra i nemici e Liv
+    const cx = g(140), w = g(64), h = g(12) + righe.length * g(6), x = cx - w / 2, y = g(40);
+    const c = this.add.container(0, 0).setDepth(50);
+    c.add(finestra(this, x, y, w, h, false));
+    c.add(testo(this, cx, y + g(3), titolo, 'grande', colore, 'titoli').setOrigin(0.5, 0));
+    righe.forEach((r, i) => c.add(testo(this, cx, y + g(11) + i * g(6), r.t, 'normale', r.c).setOrigin(0.5, 0)));
+    c.setAlpha(0);
+    this.tweens.add({ targets: c, alpha: 1, duration: ANIMAZIONE.dissolvenza });
+    this.pannelloFine = c;
+  }
+
+  /** Dopo la fine: Invio continua (vittoria) o torna all'ultimo salvataggio (sconfitta). */
+  private dopoFine() {
+    const s = this.stato;
+    if (s.k !== 'fine' || !this.pannelloFine) return;
+    if (s.esito === 'sconfitta') {
+      this.partita.ricarica();
+      this.nuovaBattaglia();
+      this.avvisi.mostra(this.T.fine.ripreso, 'testo');
+    } else this.nuovaBattaglia();
+  }
 
   // ------------------------------------------------------------------ eventi → animazioni
 
@@ -183,45 +236,51 @@ export class ScenaArena extends Phaser.Scene {
 
   /** Mostra un evento e restituisce quanto aspettare prima del successivo. */
   private mostra(e: Evento): number {
-    const M = this.M;
+    const M = this.M, PASSO = ANIMAZIONE.passo_eventi;
     const nome = (id: string) => (id === 'liv' ? 'Liv' : this.b.nemici.find((n) => n.id === id)?.nome ?? id);
     switch (e.t) {
       case 'costo': M.linfa -= e.linfa; return 0;
       case 'tiro':
-        if (e.esito === 'mancato') { this.popup(e.a, this.T.esiti.mancato.toUpperCase(), COL.grigio); return PASSO; }
-        if (e.esito === 'critico') { this.popup(e.a, this.T.esiti.critico.toUpperCase(), COL.oro, -12); return 200; }
+        if (e.esito === 'mancato') { this.numero(e.a, this.T.esiti.mancato, 'testo_spento'); return PASSO; }
+        if (e.esito === 'critico') {
+          this.numero(e.a, this.T.esiti.critico, 'linfa_luce', -g(6), true);
+          if (EFFETTI.lampo_critico.attivo) this.cameras.main.flash(EFFETTI.lampo_critico.durata, 232, 165, 75);
+          return 200;
+        }
         return 0;
-      case 'danno':
+      case 'danno': {
         M.hp[e.a] = Math.max(0, M.hp[e.a] - e.valore);
         if (e.assorbito_scudo && M.scudo) M.scudo = { ...M.scudo, valore: M.scudo.valore - e.assorbito_scudo };
-        if (e.assorbito_scudo) this.popup(e.a, `${this.T.etichette.scudo} −${e.assorbito_scudo}`, '#9ad8e8', -14);
-        if (e.valore > 0 || !e.assorbito_scudo) this.popup(e.a, String(e.valore), e.critico ? COL.oro : COL.testo);
+        if (e.assorbito_scudo) this.numero(e.a, `${this.T.etichette.scudo} −${e.assorbito_scudo}`, 'vuoto_luce', -g(6));
+        if (e.valore > 0 || !e.assorbito_scudo) this.numero(e.a, String(e.valore), e.critico ? 'linfa_luce' : 'testo', 0, e.critico);
         this.scuoti(e.a);
+        const max = e.a === 'liv' ? this.b.liv.hp_max : this.b.nemici.find((n) => n.id === e.a)?.hp_max ?? 1;
+        if (e.critico || e.valore >= max * COLPO_FORTE) this.impatto();
         return PASSO;
+      }
       case 'ferita':
         M.ferite[e.a] = e.totale;
-        if (e.aggiunte) this.popup(e.a, `+${e.aggiunte} ${this.T.etichette.ferite}`, COL.rosso, -14);
         return 200;
-      case 'consuma_ferite': M.ferite[e.a] = 0; this.lampo(e.a, 0xd8483a); return 200;
+      case 'consuma_ferite': M.ferite[e.a] = 0; this.lampo(e.a, TINTA.linfa); return 200;
       case 'linfa':
         M.linfa = Math.min(this.b.liv.linfa_max, M.linfa + e.entrata);
-        this.popup('liv', `+${e.valore} ${this.T.etichette.linfa}`, COL.oro);
+        this.numero('liv', `+${e.valore} ${this.T.etichette.linfa}`, 'linfa_luce');
         this.messaggio(this.f('linfa', { n: e.valore }));
         return PASSO;
       case 'cura':
         M.hp.liv += e.valore;
-        if (e.valore) this.popup('liv', `+${e.valore} ${this.T.etichette.pv}`, COL.verde, -14);
+        if (e.valore) this.numero('liv', `+${e.valore} ${this.T.etichette.pv}`, 'positivo', -g(6));
         return e.valore ? PASSO : 0;
-      case 'parata': M.parata = true; this.messaggio(this.T.messaggi.parata); this.lampo('liv', 0xefe4d0); return PASSO;
+      case 'parata': M.parata = true; this.messaggio(this.T.messaggi.parata); this.lampo('liv', TINTA.testo); return PASSO;
       case 'fine_parata': M.parata = false; return 0;
-      case 'scudo': M.scudo = { valore: e.valore, turni: e.turni }; this.messaggio(this.f('scudo', { n: e.valore })); this.lampo('liv', COL.scudo); return PASSO;
+      case 'scudo': M.scudo = { valore: e.valore, turni: e.turni }; this.messaggio(this.f('scudo', { n: e.valore })); this.lampo('liv', TINTA.linfa_luce); return PASSO;
       case 'scudo_rotto': M.scudo = null; this.messaggio(this.T.messaggi.scudo_rotto); return PASSO;
       case 'scudo_scaduto': M.scudo = null; this.messaggio(this.T.messaggi.scudo_scaduto); return PASSO;
       case 'sanguina':
         M.hp[e.a] = Math.max(0, M.hp[e.a] - e.valore);
         this.messaggio(this.f('sanguina', { chi: nome(e.a), n: e.valore }));
-        this.popup(e.a, String(e.valore), COL.rosso);
-        this.lampo(e.a, 0xd8483a);
+        this.numero(e.a, String(e.valore), 'linfa_luce');
+        this.lampo(e.a, TINTA.linfa);
         return PASSO + 100;
       case 'attacco':
         this.messaggio(this.f('attacco', { chi: nome(e.da), abilita: e.nome, tipo: this.T.tipi_attacco[e.tipo] }));
@@ -229,10 +288,10 @@ export class ScenaArena extends Phaser.Scene {
         return 300;
       case 'contrattacco': this.messaggio(this.T.messaggi.contrattacco); this.affondo('liv'); return 260;
       case 'sconfitto':
-        if (e.chi === 'liv') { this.messaggio(this.T.messaggi.sconfitta_liv); return PASSO; }
+        if (e.chi === 'liv') { this.messaggio(this.T.messaggi.sconfitta_liv); this.tweens.add({ targets: this.corpi.liv, alpha: 0.3, duration: 400 }); return PASSO; }
         M.ferite[e.chi] = 0;
         this.messaggio(this.f('sconfitto', { chi: nome(e.chi) }));
-        this.tweens.add({ targets: this.corpi[e.chi], alpha: 0, y: '+=6', duration: 400 });
+        this.tweens.add({ targets: this.corpi[e.chi], alpha: 0, y: '+=24', duration: 400 });
         return PASSO;
       case 'squarcio': this.avvisoSquarci(); return 0; // nessun numero: solo l'avviso
     }
@@ -253,35 +312,34 @@ export class ScenaArena extends Phaser.Scene {
     const su = () => this.muovi(-1), giu = () => this.muovi(1);
     k.on('keydown-UP', su); k.on('keydown-LEFT', su);
     k.on('keydown-DOWN', giu); k.on('keydown-RIGHT', giu);
-    for (const t of ['ENTER', 'Z', 'SPACE']) k.on('keydown-' + t, () => this.conferma());
+    for (const t of ['ENTER', 'Z', 'SPACE']) k.on('keydown-' + t, () => (this.stato.k === 'fine' ? this.dopoFine() : this.conferma()));
     for (const t of ['ESC', 'X', 'BACKSPACE']) k.on('keydown-' + t, () => this.indietro());
     k.on('keydown-N', () => this.nuovaBattaglia());
+    k.on('keydown-E', () => { this.incontro = (this.incontro + 1) % INCONTRI.length; this.nuovaBattaglia(); });
     k.on('keydown-L', () => {
       // scorciatoia di prova: Liv passa al livello successivo della lista, con tutti i punti da spendere
-      const ora = this.salvato.liv.livello;
-      this.salvato.liv = schedaAlLivello(this.cr, LIVELLI.find((l) => l > ora) ?? 1);
-      this.salva();
+      const ora = this.dati.liv.livello;
+      this.dati.liv = schedaAlLivello(this.cr, LIVELLI.find((l) => l > ora) ?? 1);
       this.nuovaBattaglia();
     });
-    k.on('keydown-S', () => { if (this.stato.k !== 'attesa') this.scene.start('crescita', { ritorno: 'arena' }); });
+    k.on('keydown-S', () => { if (this.stato.k !== 'attesa') vaiA(this, 'crescita', { ritorno: 'arena' }); });
     k.on('keydown-F', () => {
       // flag di storia: decide se il riposo ricarica anche la Linfa
-      this.salvato.flag.flusso_oblio_attivo = !this.flusso;
-      this.salvataggi.salva(this.salvato);
+      this.dati.flag.flusso_oblio_attivo = !this.flusso;
       this.aggiorna();
     });
     k.on('keydown-R', () => {
       if (this.stato.k === 'attesa') return;
-      // riposo di prova (nel gioco: punti di salvataggio, casa lunga, locande)
+      // riposo di prova (nel gioco: punti di salvataggio, casa lunga, locande): è anche il punto di salvataggio
       const L = this.b.liv;
       const r = { hp: L.hp, hp_max: L.hp_max, linfa: L.linfa, linfa_max: L.linfa_max };
       riposa(r, this.flusso);
-      this.salvato.liv.linfa = r.linfa;
-      this.salvataggi.salva(this.salvato);
+      this.dati.liv.hp = r.hp;
+      this.dati.liv.linfa = r.linfa;
+      const salvato = this.partita.salva();
       this.nuovaBattaglia();
-      this.messaggio(this.T.messaggi.riposo);
+      this.avvisi.mostra(this.T.messaggi[salvato ? 'riposo' : 'riposo_non_salvato'], salvato ? 'positivo' : 'pericolo');
     });
-    k.on('keydown-E', () => { this.incontro = (this.incontro + 1) % INCONTRI.length; this.nuovaBattaglia(); });
   }
 
   private voci() { return menu(this.b); }
@@ -294,16 +352,15 @@ export class ScenaArena extends Phaser.Scene {
     this.aggiorna();
   }
 
-  private opzioni(s: Extract<Stato, { k: 'scelta' }>) {
-    return candidati(this.b, s.id, s.ruoli[s.passo]);
-  }
+  private opzioni(s: Extract<Stato, { k: 'scelta' }>) { return candidati(this.b, s.id, s.ruoli[s.passo]); }
 
   private conferma(idx?: number) {
     const s = this.stato;
     if (s.k === 'menu') {
       if (idx !== undefined) s.idx = idx;
       const v = this.voci()[s.idx];
-      if (!v.ok) { this.messaggio(this.T.messaggi.non_disponibile[v.motivo]); return; }
+      if (!v.ok) { this.avvisi.mostra(this.T.messaggi.non_disponibile[v.motivo]); this.scuotiVoce(s.idx); return; }
+      this.cursore.conferma();
       const ruoli = scelteRichieste(v.id);
       if (!ruoli.length) return this.esegui(v.id, {});
       this.stato = { k: 'scelta', id: v.id, ruoli, passo: 0, idx: 0, scelta: {} };
@@ -312,9 +369,10 @@ export class ScenaArena extends Phaser.Scene {
       if (idx !== undefined) s.idx = idx;
       const n = this.opzioni(s)[s.idx];
       if (!n) return;
+      this.cursore.conferma();
       s.scelta[s.ruoli[s.passo]] = n.id;
       if (s.passo + 1 < s.ruoli.length) { s.passo += 1; s.idx = 0; this.chiediScelta(); }
-      else this.esegui(s.id, s.scelta);
+      else return this.esegui(s.id, s.scelta);
     }
     this.aggiorna();
   }
@@ -327,7 +385,7 @@ export class ScenaArena extends Phaser.Scene {
   private indietro() {
     const s = this.stato;
     if (s.k !== 'scelta') return;
-    if (s.passo > 0) { s.passo -= 1; s.idx = 0; this.chiediScelta(); }
+    if (s.passo > 0) { s.passo -= 1; s.idx = 0; delete s.scelta.fonte; this.chiediScelta(); }
     else { this.stato = { k: 'menu', idx: this.voci().findIndex((v) => v.id === s.id) }; this.aiutoMenu(); }
     this.aggiorna();
   }
@@ -335,215 +393,241 @@ export class ScenaArena extends Phaser.Scene {
   private aiutoMenu() {
     const s = this.stato;
     if (s.k !== 'menu') return;
-    const v = this.voci()[s.idx];
-    this.messaggio(this.T.abilita[v.id].aiuto);
+    this.messaggio(this.T.abilita[this.voci()[s.idx].id].aiuto);
   }
 
-  // ------------------------------------------------------------------ grafica
+  // ------------------------------------------------------------------ interfaccia
 
   private costruisciInterfaccia() {
-    this.g = this.add.graphics().setDepth(3);
-    this.strati = this.add.container(0, 0);
-    const t = (k: string, x: number, y: number, st: Phaser.Types.GameObjects.Text.TextStyle = {}) =>
-      (this.testi[k] = this.add.text(x, y, '', { ...FONT, ...st }).setDepth(5));
+    this.campo = this.add.container(0, 0);
+    this.sopra = this.add.graphics().setDepth(5);
 
     // fila dei turni
-    t('turni', 6, 6, { color: COL.grigio, fontSize: '8px' });
-    for (let i = 0; i < 9; i++) this.fila.push(this.add.text(44 + i * 48, 4, '', { ...FONT, fontSize: '9px' }).setDepth(5));
-    // messaggi
-    t('msg', W / 2, 29, { align: 'center' }).setOrigin(0.5, 0.5);
-    t('opzioni', W - 6, 42, { color: COL.grigio, fontSize: '8px' }).setOrigin(1, 0);
-    // finestre in basso
-    t('nemici', 10, 197, { fontSize: '9px', lineSpacing: 8 });
-    for (let i = 0; i < 6; i++) {
-      const v = this.add.text(178, 196 + i * 11, '', FONT).setDepth(5).setInteractive({ useHandCursor: true });
-      v.on('pointerdown', () => { if (this.stato.k === 'menu' && i < this.voci().length) this.conferma(i); });
-      v.on('pointerover', () => { if (this.stato.k === 'menu' && i < this.voci().length) { this.stato.idx = i; this.aiutoMenu(); this.aggiorna(); } });
-      this.vociMenu.push(v);
+    finestra(this, FILA.x, FILA.y, FILA.w, FILA.h);
+    testo(this, FILA.x + g(3), FILA.y + FILA.h / 2, this.T.etichette.turni, 'piccolo', 'testo_spento', 'titoli').setOrigin(0, 0.5);
+    this.filaEvidenza = this.add.graphics();
+    for (let i = 0; i < 9; i++) {
+      const x = FILA.x + FILA.primo + i * FILA.slot, cy = FILA.y + FILA.h / 2;
+      const ritratto = this.add.image(x + g(3), cy, 'ritratto_liv').setScale(P);
+      const nome = testo(this, x + g(7), cy, '', 'piccolo').setOrigin(0, 0.5);
+      this.filaSlot.push({ ritratto, nome });
     }
-    t('liv', 330, 197);
-    t('pv', 330, 214, { fontSize: '9px' });
-    t('lf', 330, 236, { fontSize: '9px' });
-    t('stati', 330, 256, { fontSize: '9px', color: '#9ad8e8' });
-    this.cursore = this.add.text(0, 0, '▶', { ...FONT, color: COL.oro }).setDepth(6);
-    this.tweens.add({ targets: this.cursore, alpha: 0.35, duration: 380, yoyo: true, repeat: -1 });
+
+    // messaggi e opzioni dell'arena
+    finestra(this, MSG.x, MSG.y, MSG.w, MSG.h);
+    this.msg = testo(this, W / 2, MSG.y + MSG.h / 2, '', 'normale').setOrigin(0.5);
+    this.testoOpzioni = testo(this, W - g(3), MSG.y + MSG.h + g(2), '', 'piccolo', 'testo_spento').setOrigin(1, 0);
+
+    // pannelli in basso
+    finestra(this, PAN_NEMICI.x, BASSO.y, PAN_NEMICI.w, BASSO.h);
+    finestra(this, PAN_COMANDI.x, BASSO.y, PAN_COMANDI.w, BASSO.h);
+    finestra(this, PAN_LIV.x, BASSO.y, PAN_LIV.w, BASSO.h);
+
+    for (let i = 0; i < 6; i++) {
+      const y = BASSO.y + g(2) + i * RIGA_MENU;
+      const nome = testo(this, PAN_COMANDI.x + g(7), y, '', 'normale').setInteractive({ useHandCursor: true });
+      const costo = testo(this, PAN_COMANDI.x + PAN_COMANDI.w - g(4), y, '', 'normale', 'linfa_luce').setOrigin(1, 0);
+      nome.on('pointerdown', () => { if (this.stato.k === 'menu' && i < this.voci().length) this.conferma(i); });
+      nome.on('pointerover', () => { if (this.stato.k === 'menu' && i < this.voci().length && this.stato.idx !== i) { this.stato.idx = i; this.aiutoMenu(); this.aggiorna(); } });
+      this.vociMenu.push({ nome, costo });
+    }
+
+    const lx = PAN_LIV.x + g(4), lw = PAN_LIV.w - g(8), ly = BASSO.y + g(2);
+    const colorePv = (q: number) => (q < PV_BASSI ? TINTA.pericolo : TINTA.positivo);
+    this.liv = {
+      titolo: testo(this, lx, ly, '', 'normale', 'oro_antico', 'titoli'),
+      pv: testo(this, lx, ly + g(6), '', 'normale'),
+      barraPv: new Barra(this, lx, ly + g(11), lw, g(1) + 4, colorePv),
+      lf: testo(this, lx, ly + g(14), '', 'normale'),
+      barraLf: new Barra(this, lx, ly + g(19), lw, g(1) + 4, () => TINTA.linfa, true),
+      stati: testo(this, lx, ly + g(23), '', 'piccolo', 'vuoto_luce'),
+    };
+
+    this.cursore = new Cursore(this);
+    this.avvisi = new Avvisi(this, PAN_COMANDI.x + PAN_COMANDI.w / 2, BASSO.y - g(4));
   }
 
-  /** Posizioni sul campo: nemici a sinistra (frontali), Liv a destra (di spalle). */
+  /** Posizione dei piedi sul campo: nemici a sinistra, Liv a destra rivolta verso sinistra. */
   private posizione(id: string): { x: number; y: number } {
-    if (id === 'liv') return { x: 378, y: 150 };
+    if (id === 'liv') return { x: g(180), y: g(86) };
     const i = this.b.nemici.findIndex((n) => n.id === id);
     const n = this.b.nemici.length;
-    const sch = n === 1 ? [[130, 120]] : n === 2 ? [[110, 95], [150, 150]] : [[95, 80], [160, 118], [95, 156]];
+    const sch = n === 1 ? [[g(75), g(82)]] : n === 2 ? [[g(55), g(70)], [g(90), g(90)]] : [[g(45), g(62)], [g(90), g(76)], [g(62), g(93)]];
     const [x, y] = sch[i % sch.length];
     return { x, y };
   }
 
-  private disegnaCorpi() {
-    this.strati.removeAll(true);
-    this.corpi = {};
-    for (const n of this.b.nemici) {
+  private spriteDi(n: Nemico) { return this.nemiciDati.nemici[n.chiave]?.sprite ?? 'nemico_base'; }
+  private ritrattoDi(id: string) {
+    if (id === 'liv') return 'ritratto_liv';
+    const n = this.b.nemici.find((x) => x.id === id);
+    return (n && this.nemiciDati.nemici[n.chiave]?.ritratto) ?? 'ritratto_base';
+  }
+
+  private disegnaCampo() {
+    this.campo.removeAll(true);
+    for (const l of Object.values(this.gocce)) l.forEach((o) => o.destroy());
+    for (const b of Object.values(this.barreNemici)) b.destroy();
+    for (const r of Object.values(this.righeNemici)) { r.nome.destroy(); r.pv.destroy(); r.barra.destroy(); }
+    this.corpi = {}; this.gocce = {}; this.barreNemici = {}; this.righeNemici = {};
+
+    this.b.nemici.forEach((n, i) => {
       const p = this.posizione(n.id);
-      const c = this.add.container(p.x, p.y);
-      const sq = isSquarcio(n);
-      if (sq) {
-        // creatura dello squarcio: forma irregolare scura con un bagliore
-        c.add(this.add.ellipse(0, 4, 40, 34, 0x2a1838).setStrokeStyle(1, 0x7a4a9a));
-        c.add(this.add.triangle(0, -14, -10, 0, 10, 0, 0, -14, 0x3a2050));
-        c.add(this.add.ellipse(-7, 0, 5, 7, 0xd8c070));
-        c.add(this.add.ellipse(7, 0, 5, 7, 0xd8c070));
-      } else {
-        c.add(this.add.rectangle(0, 2, 26, 36, 0x5a4a3a).setStrokeStyle(1, 0x9a8466));
-        c.add(this.add.rectangle(0, -20, 16, 14, 0x6a5844).setStrokeStyle(1, 0x9a8466));
-        c.add(this.add.rectangle(0, 2, 10, 10, 0x8a3a2a));
-      }
-      c.setInteractive(new Phaser.Geom.Rectangle(-22, -30, 44, 56), Phaser.Geom.Rectangle.Contains);
-      c.on('pointerdown', () => {
+      const img = this.add.image(p.x, p.y, this.spriteDi(n)).setOrigin(0.5, 1).setScale(P);
+      img.setInteractive({ useHandCursor: true });
+      img.on('pointerdown', () => {
         const s = this.stato;
         if (s.k !== 'scelta') return;
-        const i = this.opzioni(s).findIndex((o) => o.id === n.id);
-        if (i >= 0) this.conferma(i);
+        const j = this.opzioni(s).findIndex((o) => o.id === n.id);
+        if (j >= 0) this.conferma(j);
       });
-      this.corpi[n.id] = c;
-      this.strati.add(c);
-    }
-    // Liv di spalle: capelli scuri, mantello, stocco
+      this.corpi[n.id] = img;
+      this.campo.add(img);
+      // Ferite: gocce rosso dorate, una per carica
+      const fm = isSquarcio(n) ? this.kit.stati.ferita.cariche_max_squarcio : this.kit.stati.ferita.cariche_max;
+      const top = p.y - img.displayHeight;
+      this.gocce[n.id] = Array.from({ length: fm }, (_, k) =>
+        this.add.image(p.x - ((fm - 1) * g(3)) / 2 + k * g(3), top - g(4), 'goccia_vuota').setScale(P).setDepth(6));
+      this.barreNemici[n.id] = new Barra(this, p.x - g(10), top - g(1) - 4, g(20), g(1), (q) => (q < PV_BASSI ? TINTA.pericolo : TINTA.positivo), false, 1).setDepth(6);
+      // riga nel pannello dei nemici
+      const y = BASSO.y + g(2) + i * g(10);
+      this.righeNemici[n.id] = {
+        nome: testo(this, PAN_NEMICI.x + g(4), y, n.nome, 'normale', isSquarcio(n) ? 'vuoto_luce' : 'testo'),
+        pv: testo(this, PAN_NEMICI.x + PAN_NEMICI.w - g(4), y, '', 'normale').setOrigin(1, 0),
+        barra: new Barra(this, PAN_NEMICI.x + g(4), y + g(5) + 4, PAN_NEMICI.w - g(8), g(1), (q) => (q < PV_BASSI ? TINTA.pericolo : TINTA.positivo)),
+      };
+    });
     const p = this.posizione('liv');
-    const liv = this.add.container(p.x, p.y);
-    liv.add(this.add.rectangle(10, 2, 2, 30, 0xc8c8d0).setAngle(-20));
-    liv.add(this.add.rectangle(0, 8, 22, 30, 0x3a4a5a).setStrokeStyle(1, 0x6a7a8a));
-    liv.add(this.add.ellipse(0, -14, 18, 18, 0x2a1d17));
-    liv.add(this.add.rectangle(0, -6, 12, 10, 0x2a1d17));
-    this.corpi.liv = liv;
-    this.strati.add(liv);
+    this.corpi.liv = this.add.image(p.x, p.y, 'liv_battaglia').setOrigin(0.5, 1).setScale(P);
+    this.campo.add(this.corpi.liv);
   }
 
   private aggiorna() {
-    const g = this.g, b = this.b, L = b.liv, M = this.M, E = this.T.etichette;
-    g.clear();
-    // finestre
-    const fin = (x: number, y: number, w: number, h: number) => {
-      g.fillStyle(COL.finestra, 0.94).fillRect(x, y, w, h);
-      g.lineStyle(1, COL.bordo, 1).strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-    };
-    fin(2, 2, W - 4, 15);
-    fin(2, 20, W - 4, 18);
-    fin(2, 190, 166, 78);
-    fin(170, 190, 152, 78);
-    fin(324, 190, 154, 78);
+    const b = this.b, L = b.liv, M = this.M, E = this.T.etichette;
 
     // fila dei turni (chi agisce ora, poi i prossimi)
-    this.testi.turni.setText(E.turni);
-    const prossimi = this.stato.k === 'fine' ? [] : [this.turnoDi, ...anteprimaTurni(b, 8)].filter(Boolean);
-    this.fila.forEach((t, i) => {
+    const prossimi = this.stato.k === 'fine' ? [] : [this.turnoDi, ...anteprimaTurni(b, 9)].filter(Boolean);
+    this.filaEvidenza.clear();
+    this.filaSlot.forEach((s, i) => {
       const id = prossimi[i];
-      if (!id) return t.setText('');
+      s.ritratto.setVisible(!!id); s.nome.setVisible(!!id);
+      if (!id) return;
       const n = b.nemici.find((x) => x.id === id);
-      const nome = id === 'liv' ? 'Liv' : abbrevia(n?.nome ?? id);
-      t.setText(nome).setColor(id === 'liv' ? COL.oro : n && isSquarcio(n) ? COL.viola : COL.testo);
-      if (i === 0) g.fillStyle(0x8c7a5a, 0.45).fillRect(t.x - 3, 3, 46, 13);
-    });
-
-    // corpi: barre e Ferite sopra i nemici
-    for (const n of b.nemici) {
-      const p = this.posizione(n.id), hp = M.hp[n.id];
-      if (hp <= 0 && this.corpi[n.id]?.alpha === 0) continue;
-      if (hp <= 0) continue;
-      barra(g, p.x - 18, p.y - 38, 36, 3, hp / n.hp_max, hp / n.hp_max < 0.3 ? COL.pvBasso : COL.pv);
-      const fm = isSquarcio(n) ? this.kit.stati.ferita.cariche_max_squarcio : this.kit.stati.ferita.cariche_max;
-      for (let i = 0; i < fm; i++) {
-        g.fillStyle(i < M.ferite[n.id] ? 0xd8483a : 0x3a2a2a, 1).fillRect(p.x - fm * 3 + i * 6, p.y - 33, 4, 4);
+      s.ritratto.setTexture(this.ritrattoDi(id));
+      s.nome.setText(id === 'liv' ? 'Liv' : abbrevia(n?.nome ?? id)).setColor(COLORE[id === 'liv' ? 'linfa_luce' : n && isSquarcio(n) ? 'vuoto_luce' : 'testo']);
+      if (i === 0 && this.turnoDi) {
+        const x = FILA.x + FILA.primo - g(1);
+        this.filaEvidenza.fillStyle(TINTA.oro_antico, 0.16).fillRoundedRect(x, FILA.y + g(2), FILA.slot - g(1), FILA.h - g(4), 6);
+        this.filaEvidenza.lineStyle(1, TINTA.oro_antico, 0.8).strokeRoundedRect(x, FILA.y + g(2), FILA.slot - g(1), FILA.h - g(4), 6);
       }
-    }
-    // Liv: parata e scudo sul campo
-    const pl = this.posizione('liv');
-    if (M.scudo) { g.lineStyle(1, COL.scudo, 0.9).strokeEllipse(pl.x, pl.y, 46, 58); }
-    if (M.parata) { g.lineStyle(2, 0xefe4d0, 0.8).lineBetween(pl.x - 20, pl.y - 28, pl.x - 20, pl.y + 22); }
-
-    // finestra nemici
-    this.testi.nemici.setText(b.nemici.map((n) => {
-      const hp = M.hp[n.id];
-      return hp > 0 ? `${n.nome.padEnd(24).slice(0, 24)}${String(hp).padStart(4)}` : '';
-    }).join('\n'));
-    b.nemici.forEach((n, i) => {
-      if (M.hp[n.id] <= 0) return;
-      barra(g, 10, 209 + i * 18, 150, 2, M.hp[n.id] / n.hp_max, COL.pv);
     });
+
+    // campo: ombre, gocce delle Ferite, barre sopra i nemici, scudo e parata
+    const G = this.sopra;
+    G.clear();
+    for (const c of [L, ...b.nemici]) {
+      const img = this.corpi[c.id], p = this.posizione(c.id);
+      if (!img || (c.id !== 'liv' && M.hp[c.id] <= 0)) continue;
+      G.fillStyle(TINTA.nero, 0.35).fillEllipse(p.x, p.y, img.displayWidth * 0.9, g(3));
+    }
+    for (const n of b.nemici) {
+      const vivo = M.hp[n.id] > 0;
+      this.gocce[n.id].forEach((o, k) => o.setVisible(vivo).setTexture(k < M.ferite[n.id] ? 'goccia_ferita' : 'goccia_vuota'));
+      this.barreNemici[n.id].setVisible(vivo).imposta(M.hp[n.id] / n.hp_max);
+      const r = this.righeNemici[n.id];
+      r.nome.setColor(COLORE[vivo ? (isSquarcio(n) ? 'vuoto_luce' : 'testo') : 'testo_spento']);
+      r.pv.setText(vivo ? String(M.hp[n.id]) : '—').setColor(COLORE[vivo ? 'testo' : 'testo_spento']);
+      r.barra.setVisible(vivo).imposta(M.hp[n.id] / n.hp_max);
+    }
+    const pl = this.posizione('liv'), lh = this.corpi.liv.displayHeight;
+    if (M.scudo) G.lineStyle(3, TINTA.linfa_luce, 0.7).strokeEllipse(pl.x, pl.y - lh / 2, g(28), lh + g(6));
+    if (M.parata) G.lineStyle(4, TINTA.oro_antico, 0.9).lineBetween(pl.x - g(10), pl.y - lh, pl.x - g(10), pl.y);
 
     // menu comandi
     const voci = menu(b);
-    const attivo = this.stato.k === 'menu' || this.stato.k === 'scelta';
+    const sceglie = this.stato.k === 'menu' || this.stato.k === 'scelta';
     this.vociMenu.forEach((t, i) => {
       const v = voci[i];
-      if (!v) return t.setText('');
-      const nome = this.T.abilita[v.id].nome;
-      t.setText(`${nome.padEnd(18)}${v.costo ? String(v.costo).padStart(3) : '   '}`);
-      t.setColor(!attivo ? COL.grigio : v.ok ? COL.testo : '#5a5262');
+      t.nome.setVisible(!!v); t.costo.setVisible(!!v);
+      if (!v) return;
+      t.nome.setText(this.T.abilita[v.id].nome).setColor(COLORE[sceglie && v.ok ? 'testo' : 'testo_spento']);
+      t.costo.setText(v.costo ? String(v.costo) : '').setColor(COLORE[v.ok ? 'linfa_luce' : 'testo_spento']);
     });
 
     // Liv
-    this.testi.liv.setText(`Liv  ${E.livello} ${L.livello}`);
-    this.testi.pv.setText(`${E.pv}    ${String(M.hp.liv).padStart(3)}/${L.hp_max}`);
-    barra(g, 330, 226, 140, 4, M.hp.liv / L.hp_max, M.hp.liv / L.hp_max < 0.3 ? COL.pvBasso : COL.pv);
-    this.testi.lf.setText(`${E.linfa} ${String(M.linfa).padStart(3)}/${L.linfa_max}`);
-    barra(g, 330, 248, 140, 4, M.linfa / L.linfa_max, COL.linfa);
-    const stati = [M.parata ? E.parata : '', M.scudo ? `${E.scudo} ${M.scudo.valore} (${M.scudo.turni})` : ''].filter(Boolean);
-    this.testi.stati.setText(stati.join('  '));
+    this.liv.titolo.setText(`Liv   ${E.livello} ${L.livello}`);
+    this.liv.pv.setText(`${E.pv}   ${M.hp.liv} / ${L.hp_max}`).setColor(COLORE[M.hp.liv / L.hp_max < PV_BASSI ? 'pericolo' : 'testo']);
+    this.liv.barraPv.imposta(M.hp.liv / L.hp_max);
+    this.liv.lf.setText(`${E.linfa}   ${M.linfa} / ${L.linfa_max}`);
+    this.liv.barraLf.imposta(M.linfa / L.linfa_max);
+    this.liv.stati.setText([M.parata ? E.parata : '', M.scudo ? `${E.scudo} ${M.scudo.valore} (${M.scudo.turni})` : ''].filter(Boolean).join('   '));
 
-    // opzioni dell'arena
-    this.testi.opzioni.setText(this.f('comandi', { livello: this.salvato.liv.livello, flusso: this.flusso ? this.T.arena.si : this.T.arena.no }, this.T.arena));
+    this.testoOpzioni.setText(this.f('comandi', { livello: this.dati.liv.livello, flusso: this.flusso ? this.T.arena.si : this.T.arena.no }, this.T.arena));
 
     // cursore
     const s = this.stato;
     if (s.k === 'menu') {
-      this.cursore.setVisible(true).setPosition(172, this.vociMenu[s.idx].y);
+      const v = this.vociMenu[s.idx].nome;
+      this.cursore.vaiA(PAN_COMANDI.x + g(5), v.y + v.height / 2);
     } else if (s.k === 'scelta') {
       const n = this.opzioni(s)[s.idx];
+      const iv = voci.findIndex((v) => v.id === s.id);
+      if (iv >= 0) this.vociMenu[iv].nome.setColor(COLORE.linfa_luce);
       if (n) {
-        const p = this.posizione(n.id);
-        this.cursore.setVisible(true).setPosition(p.x - 34, p.y - 8);
-        this.vociMenu.forEach((t) => t.setColor(COL.grigio));
-        const iv = voci.findIndex((v) => v.id === s.id);
-        if (iv >= 0) this.vociMenu[iv].setColor(COL.oro);
-        // la fonte già scelta resta segnata
-        if (s.scelta.fonte) { const pf = this.posizione(s.scelta.fonte); g.lineStyle(1, 0xd8483a, 1).strokeRect(pf.x - 22, pf.y - 30, 44, 56); }
+        const p = this.posizione(n.id), img = this.corpi[n.id];
+        this.cursore.vaiA(p.x - img.displayWidth / 2 - g(2), p.y - img.displayHeight / 2);
       }
-    } else this.cursore.setVisible(false);
+      if (s.scelta.fonte) { const pf = this.posizione(s.scelta.fonte); G.lineStyle(3, TINTA.linfa, 1).strokeEllipse(pf.x, pf.y, g(24), g(5)); }
+    } else this.cursore.nascondi();
   }
 
-  private get flusso() { return flussoAttivo(this.kit, this.salvato.flag); }
+  // ------------------------------------------------------------------ piccoli effetti
 
-  private messaggio(t: string) { this.testi.msg.setText(t); }
-
-  /** Lo squarcio è salito: nessun numero, solo una scritta rossa che svanisce in 5 secondi. */
-  private avvisoSquarci() {
-    const t = this.add.text(W / 2, 110, this.T.messaggi.squarci_aumentano, {
-      ...FONT, fontSize: '14px', color: '#d8282a', stroke: '#000000', strokeThickness: 4,
-    }).setOrigin(0.5).setDepth(20);
-    this.tweens.add({ targets: t, alpha: { from: 1, to: 0 }, duration: 5000, ease: 'Sine.easeIn', onComplete: () => t.destroy() });
+  private messaggio(t: string) {
+    if (this.msg.text === t) return;
+    this.msg.setText(t).setAlpha(0.3);
+    this.tweens.add({ targets: this.msg, alpha: 1, duration: 150 });
   }
 
   private f(chiave: string, v: Record<string, string | number>, fonte: Record<string, unknown> = this.T.messaggi) {
     return String(fonte[chiave] ?? chiave).replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
   }
 
-  private popup(id: string, testo: string, colore: string, dy = 0) {
-    const p = this.posizione(id);
-    const t = this.add.text(p.x, p.y - 20 + dy, testo, { ...FONT, color: colore, stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5).setDepth(8);
-    this.tweens.add({ targets: t, y: t.y - 16, alpha: { from: 1, to: 0 }, delay: 350, duration: 650, onComplete: () => t.destroy() });
+  /** Numeri e scritte sui bersagli: piccolo rimbalzo, poi svaniscono. */
+  private numero(id: string, t: string, colore: NomeColore, dy = 0, forte = false) {
+    const img = this.corpi[id], p = this.posizione(id);
+    const y = p.y - (img?.displayHeight ?? g(24)) / 2 + dy;
+    const o = this.add.text(p.x, y, t, { ...stile('grande', colore, 'numeri'), ...CONTORNO }).setOrigin(0.5).setDepth(20);
+    if (forte) o.setShadow(0, 0, COLORE.linfa_luce, 16, true, true);
+    o.setScale(forte ? 1.3 : 1);
+    this.tweens.add({ targets: o, y: y - g(5), duration: ANIMAZIONE.numero_salita, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: o, alpha: 0, y: y - g(8), delay: ANIMAZIONE.numero_durata - 300, duration: 300, onComplete: () => o.destroy() });
+  }
+
+  /** Colpo forte: scuotimento dello schermo e brevissima pausa all'impatto. */
+  private impatto() {
+    const S = EFFETTI.scuotimento, I = EFFETTI.pausa_impatto;
+    if (S.attivo) this.cameras.main.shake(S.durata, S.intensita);
+    if (I.attivo) { this.tweens.pauseAll(); window.setTimeout(() => this.tweens.resumeAll(), I.durata); }
   }
 
   private scuoti(id: string) {
     const c = this.corpi[id];
     if (!c) return;
     const x = this.posizione(id).x;
-    this.tweens.add({ targets: c, x: x + 3, duration: 40, yoyo: true, repeat: 3, onComplete: () => c.setX(x) });
+    this.tweens.add({ targets: c, x: x + g(1), duration: 40, yoyo: true, repeat: 3, onComplete: () => c.setX(x) });
+  }
+
+  private scuotiVoce(i: number) {
+    const t = this.vociMenu[i].nome, x = PAN_COMANDI.x + g(7);
+    this.tweens.add({ targets: t, x: x + 6, duration: 40, yoyo: true, repeat: 2, onComplete: () => t.setX(x) });
   }
 
   private lampo(id: string, colore: number) {
-    const p = this.posizione(id);
-    const r = this.add.rectangle(p.x, p.y, 48, 60, colore, 0.5).setDepth(4);
-    this.tweens.add({ targets: r, alpha: 0, duration: 380, onComplete: () => r.destroy() });
+    const img = this.corpi[id];
+    if (!img) return;
+    img.setTintFill(colore);
+    this.time.delayedCall(90, () => img.clearTint());
   }
 
   /** Scatto in avanti: Liv verso sinistra, i nemici verso destra. */
@@ -551,17 +635,20 @@ export class ScenaArena extends Phaser.Scene {
     const c = this.corpi[id];
     if (!c) return;
     const x = this.posizione(id).x;
-    this.tweens.add({ targets: c, x: x + (id === 'liv' ? -18 : 18), duration: 110, yoyo: true, onComplete: () => c.setX(x) });
+    this.tweens.add({ targets: c, x: x + (id === 'liv' ? -g(9) : g(9)), duration: 110, yoyo: true, ease: 'Sine.easeOut', onComplete: () => c.setX(x) });
+  }
+
+  /** Lo squarcio è salito: nessun numero, solo una scritta rossa che svanisce in 5 secondi. */
+  private avvisoSquarci() {
+    const t = testo(this, W / 2, g(50), this.T.messaggi.squarci_aumentano, 'grande', 'pericolo', 'titoli').setOrigin(0.5).setDepth(45);
+    t.setStroke(COLORE.nero, 6).setShadow(0, 0, COLORE.linfa, 18, true, true);
+    this.tweens.add({ targets: t, alpha: { from: 1, to: 0 }, duration: ANIMAZIONE.avviso_squarci, ease: 'Sine.easeIn', onComplete: () => t.destroy() });
   }
 }
 
-function barra(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, quota: number, colore: number, fondo = 0x2a2230) {
-  g.fillStyle(fondo, 1).fillRect(x, y, w, h);
-  g.fillStyle(colore, 1).fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, quota))), h);
-}
-
+/** Nome breve per la fila dei turni: prima parola, più la lettera che distingue i nemici uguali. */
 function abbrevia(nome: string) {
   const parti = nome.split(' ');
   const lettera = parti.length > 1 && parti[parti.length - 1].length === 1 ? ' ' + parti[parti.length - 1] : '';
-  return parti[0].slice(0, 5) + lettera;
+  return parti[0] + lettera;
 }

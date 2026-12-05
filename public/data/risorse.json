@@ -1,0 +1,13 @@
+{
+  "_nota": "Elenco unico delle risorse grafiche. Per sostituire un segnaposto: mettere il file in public/grafica/ e scriverne il percorso in \"file\" (e la normal map in \"normal\"). Il codice usa solo le chiavi. Misure in pixel del mondo (ingranditi ×4 a schermo).",
+  "immagini": {
+    "liv_battaglia":     { "file": null, "normal": null, "larghezza": 32, "altezza": 48, "pixel_art": true, "segnaposto": "liv_spalle" },
+    "nemico_base":       { "file": null, "normal": null, "larghezza": 32, "altezza": 48, "pixel_art": true, "segnaposto": "umanoide" },
+    "creatura_squarcio": { "file": null, "normal": null, "larghezza": 40, "altezza": 40, "pixel_art": true, "segnaposto": "creatura" },
+    "ritratto_liv":      { "file": null, "normal": null, "larghezza": 12, "altezza": 12, "pixel_art": true, "segnaposto": "ritratto_liv" },
+    "ritratto_base":     { "file": null, "normal": null, "larghezza": 12, "altezza": 12, "pixel_art": true, "segnaposto": "ritratto_umanoide" },
+    "ritratto_creatura": { "file": null, "normal": null, "larghezza": 12, "altezza": 12, "pixel_art": true, "segnaposto": "ritratto_creatura" },
+    "goccia_ferita":     { "file": null, "normal": null, "larghezza": 4,  "altezza": 6,  "pixel_art": true, "segnaposto": "goccia" },
+    "goccia_vuota":      { "file": null, "normal": null, "larghezza": 4,  "altezza": 6,  "pixel_art": true, "segnaposto": "goccia_vuota" }
+  }
+}

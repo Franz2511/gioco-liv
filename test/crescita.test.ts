@@ -32,7 +32,7 @@ describe('crescita di Liv (specifica 2bis)', () => {
 
   it('28. non si può superare nessun tetto (VEL 55, Precisione 10, Armatura 7)', () => {
     const c = cr(), k = kit();
-    const s: SchedaLiv = { livello: 15, esperienza: 0, punti_liberi: 999, acquisti: {}, linfa: null };
+    const s: SchedaLiv = { livello: 15, esperienza: 0, punti_liberi: 999, acquisti: {}, linfa: null, hp: null };
     const massimo = (id: string) => { const b: Record<string, number> = {}; while (puoAggiungere(k, c, s, b, id).ok) b[id] = (b[id] ?? 0) + 1; return b; };
     const st = statistiche(k, c, s, { ...massimo('rapidita'), ...massimo('precisione'), ...massimo('armatura') });
     expect([st.spd, st.precisione, st.armatura]).toEqual([55, 10, 7]);
@@ -49,7 +49,7 @@ describe('crescita di Liv (specifica 2bis)', () => {
 
   it('29. Precisione e Armatura costano 3 punti per +1; gli altri 1 punto', () => {
     const c = cr(), k = kit();
-    const s: SchedaLiv = { livello: 2, esperienza: 0, punti_liberi: 4, acquisti: {}, linfa: null };
+    const s: SchedaLiv = { livello: 2, esperienza: 0, punti_liberi: 4, acquisti: {}, linfa: null, hp: null };
     expect(costoBozza(c, { precisione: 1 })).toBe(3);
     expect(costoBozza(c, { armatura: 1, forza: 1 })).toBe(4);
     expect(puoAggiungere(k, c, s, { forza: 2 }, 'precisione')).toEqual({ ok: false, motivo: 'punti' });
@@ -61,7 +61,7 @@ describe('crescita di Liv (specifica 2bis)', () => {
 
   it('ogni attributo dà il suo effetto', () => {
     const c = cr(), k = kit();
-    const s: SchedaLiv = { livello: 1, esperienza: 0, punti_liberi: 11, acquisti: {}, linfa: null };
+    const s: SchedaLiv = { livello: 1, esperienza: 0, punti_liberi: 11, acquisti: {}, linfa: null, hp: null };
     confermaBozza(k, c, s, { vigore: 1, forza: 1, tempra: 1, rapidita: 1, sangue: 1, precisione: 1, armatura: 1 });
     expect(statistiche(k, c, s)).toEqual({ hp_max: 230, atk: 32, def: 11, spd: 41, linfa_max: 105, precisione: 5, armatura: 3 });
   });

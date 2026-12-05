@@ -16,6 +16,8 @@ export interface Combattente {
   equip: Equipaggiamento[];
   /** carica per l'ordine dei turni (stile FFX) */
   ct: number;
+  /** tetti sul valore totale (statistica + equipaggiamento) usato nel tiro per colpire */
+  tetti?: { precisione?: number; armatura?: number };
 }
 
 export interface Liv extends Combattente {

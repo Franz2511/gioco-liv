@@ -1,5 +1,5 @@
 {
-  "_nota": "Crescita di Liv ed esperienza (specifica 2bis e 7ter). I nomi degli attributi sono provvisori: li conferma Francesco.",
+  "_nota": "Crescita di Liv ed esperienza (specifica 2bis e 7ter). I nomi degli attributi sono provvisori: li conferma Francesco. tetto = limite della statistica sviluppata con i punti; tetto_totale = limite del valore finale con l'equipaggiamento.",
   "livello_max": 15,
   "automatica": { "hp_max": 10, "linfa_max": 2 },
   "punti_per_livello": 4,
@@ -9,8 +9,8 @@
     "tempra":     { "nome": "Tempra",     "stat": "def",        "per_acquisto": 1,  "costo": 1, "tetto": null },
     "rapidita":   { "nome": "Rapidità",   "stat": "spd",        "per_acquisto": 1,  "costo": 1, "tetto": 55 },
     "sangue":     { "nome": "Sangue",     "stat": "linfa_max",  "per_acquisto": 5,  "costo": 1, "tetto": null },
-    "precisione": { "nome": "Precisione", "stat": "precisione", "per_acquisto": 1,  "costo": 3, "tetto": 10 },
-    "armatura":   { "nome": "Armatura",   "stat": "armatura",   "per_acquisto": 1,  "costo": 3, "tetto": 7 }
+    "precisione": { "nome": "Precisione", "stat": "precisione", "per_acquisto": 1,  "costo": 3, "tetto": 10, "tetto_totale": 12 },
+    "armatura":   { "nome": "Armatura",   "stat": "armatura",   "per_acquisto": 1,  "costo": 3, "tetto": 7, "tetto_totale": 9 }
   },
   "riallocazione": {
     "personaggio": "[DA DEFINIRE: personaggio che riassegna i punti, ipotesi una salassatrice]",

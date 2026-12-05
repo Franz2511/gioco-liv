@@ -4,12 +4,15 @@ import type { Combattente, Dado, Esito } from './tipi';
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const somma = (c: Combattente, campo: 'bonus_precisione' | 'bonus_armatura') => c.equip.reduce((s, e) => s + e[campo], 0);
 
+/** Precisione e Armatura totali: statistica + equipaggiamento, fermate al tetto totale se c'è (specifica 2bis). */
+export const precisioneTotale = (c: Combattente) => Math.min(c.precisione + somma(c, 'bonus_precisione'), c.tetti?.precisione ?? Infinity);
+export const armaturaTotale = (c: Combattente) => Math.min(c.armatura + somma(c, 'bonus_armatura'), c.tetti?.armatura ?? Infinity);
+
 /** Soglia del tiro per colpire (specifica 5bis). */
 export function soglia(kit: KitLiv, attaccante: Combattente, bersaglio: Combattente): number {
   const t = kit.tiro_per_colpire;
   const diff = clamp(bersaglio.livello - attaccante.livello, -t.diff_livello_max, t.diff_livello_max);
-  const s = t.soglia_base + (bersaglio.armatura + somma(bersaglio, 'bonus_armatura')) + diff
-    - (attaccante.precisione + somma(attaccante, 'bonus_precisione'));
+  const s = t.soglia_base + armaturaTotale(bersaglio) + diff - precisioneTotale(attaccante);
   return clamp(s, t.soglia_min, t.soglia_max);
 }
 

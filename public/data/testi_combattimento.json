@@ -72,14 +72,14 @@
     "squarci_aumentano": "Gli squarci aumentano",
     "esperienza": "Esperienza +{n}.",
     "livello": "Liv sale al livello {n}! Punti da spendere: {punti}.",
-    "riposo": "Liv riposa."
+    "riposo": "Liv riposa. Partita salvata.",
+    "riposo_non_salvato": "Liv riposa. Il browser non permette di salvare: la partita resta in memoria."
   },
   "arena": {
     "titolo": "Arena di prova",
-    "comandi": "L livello {livello} · S crescita · R riposo · F flusso {flusso} · E incontro · N nuova",
+    "comandi": "L livello {livello} · S crescita · R riposo e salvataggio · F flusso {flusso} · E incontro · N nuovo scontro",
     "si": "sì",
-    "no": "no",
-    "ricomincia": "Premi N per una nuova battaglia."
+    "no": "no"
   },
   "crescita": {
     "titolo": "Crescita di Liv",
@@ -110,5 +110,12 @@
     "annullato": "Bozza annullata.",
     "riallocato": "Riallocazione: {n} punti restituiti.",
     "esci_bozza": "Ci sono punti in bozza: Invio per confermare, Esc di nuovo per annullare."
+  },
+  "fine": {
+    "vittoria": "Vittoria",
+    "sconfitta": "Sconfitta",
+    "continua": "Invio: prossimo scontro",
+    "ritorno": "Invio: ritorno all'ultimo salvataggio",
+    "ripreso": "Partita ripresa dall'ultimo salvataggio."
   }
 }

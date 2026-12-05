@@ -8,7 +8,13 @@ export type IdStat = 'hp_max' | 'atk' | 'def' | 'spd' | 'precisione' | 'armatura
 export type StatLiv = Record<IdStat, number>;
 export const ORDINE_STAT: IdStat[] = ['hp_max', 'linfa_max', 'atk', 'def', 'spd', 'precisione', 'armatura'];
 
-export interface Attributo { nome: string; stat: IdStat; per_acquisto: number; costo: number; tetto: number | null }
+export interface Attributo {
+  nome: string; stat: IdStat; per_acquisto: number; costo: number;
+  /** tetto della statistica sviluppata con i punti */
+  tetto: number | null;
+  /** tetto del valore finale, statistica + equipaggiamento (solo dove serve) */
+  tetto_totale?: number | null;
+}
 
 export interface DatiCrescita {
   livello_max: number;
@@ -26,12 +32,14 @@ export interface SchedaLiv {
   livello: number; esperienza: number; punti_liberi: number; acquisti: Record<string, number>;
   /** Linfa rimasta alla fine dell'ultimo scontro; null prima del primo scontro del gioco (vale linfa_start). */
   linfa: number | null;
+  /** PV rimasti alla fine dell'ultimo scontro; null = pieni. */
+  hp: number | null;
 }
 
 /** Acquisti in sospeso nella schermata, non ancora confermati. */
 export type Bozza = Record<string, number>;
 
-export const schedaNuova = (): SchedaLiv => ({ livello: 1, esperienza: 0, punti_liberi: 0, acquisti: {}, linfa: null });
+export const schedaNuova = (): SchedaLiv => ({ livello: 1, esperienza: 0, punti_liberi: 0, acquisti: {}, linfa: null, hp: null });
 
 // ---------------------------------------------------------------- statistiche
 
@@ -81,6 +89,14 @@ export function rialloca(cr: DatiCrescita, s: SchedaLiv): number {
   return resi;
 }
 
+/** Tetti sul valore finale (statistica + equipaggiamento), per il tiro per colpire. */
+export function tettiTotali(cr: DatiCrescita): { precisione?: number; armatura?: number } {
+  const t: { precisione?: number; armatura?: number } = {};
+  for (const a of Object.values(cr.attributi))
+    if (a.tetto_totale != null && (a.stat === 'precisione' || a.stat === 'armatura')) t[a.stat] = a.tetto_totale;
+  return t;
+}
+
 // ---------------------------------------------------------------- esperienza
 
 export const espPerLivello = (cr: DatiCrescita, livello: number) =>
@@ -113,7 +129,7 @@ export function aggiungiEsperienza(cr: DatiCrescita, s: SchedaLiv, punti: number
 /** Solo per l'arena di prova: porta Liv a un livello con tutti i punti da spendere. */
 export function schedaAlLivello(cr: DatiCrescita, livello: number): SchedaLiv {
   const L = Math.max(1, Math.min(cr.livello_max, livello));
-  return { livello: L, esperienza: 0, punti_liberi: (L - 1) * cr.punti_per_livello, acquisti: {}, linfa: null };
+  return { livello: L, esperienza: 0, punti_liberi: (L - 1) * cr.punti_per_livello, acquisti: {}, linfa: null, hp: null };
 }
 
 // ---------------------------------------------------------------- nemici
@@ -151,6 +167,8 @@ export function problemiCrescita(c: unknown): string[] {
     if (!num(a.per_acquisto)) p.push(`attributo "${id}": "per_acquisto" non valido`);
     if (!intero(a.costo) || !a.costo) p.push(`attributo "${id}": "costo" non valido`);
     if (a.tetto !== null && !num(a.tetto)) p.push(`attributo "${id}": "tetto" deve essere un numero o null`);
+    if (a.tetto_totale != null && (!num(a.tetto_totale) || (a.tetto != null && a.tetto_totale < a.tetto)))
+      p.push(`attributo "${id}": "tetto_totale" deve essere un numero non inferiore a "tetto"`);
   }
   const e = o.esperienza;
   if (!e || !num(e.per_livello_molt) || !num(e.per_livello_base) || !num(e.nemico_per_livello) || !num(e.bonus_squarcio))
@@ -168,6 +186,7 @@ export function problemiScheda(s: unknown): string[] {
   if (!intero(o.esperienza)) p.push('esperienza non valida');
   if (!intero(o.punti_liberi)) p.push('punti liberi non validi');
   if (o.linfa !== null && !intero(o.linfa)) p.push('linfa non valida');
+  if (o.hp !== null && !intero(o.hp)) p.push('PV non validi');
   if (!o.acquisti || typeof o.acquisti !== 'object') p.push('acquisti non validi');
   else for (const [k, v] of Object.entries(o.acquisti)) if (!intero(v)) p.push(`acquisti "${k}" non valido`);
   return p;
