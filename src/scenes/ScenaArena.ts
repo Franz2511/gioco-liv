@@ -198,9 +198,10 @@ export class ScenaArena extends Phaser.Scene {
   }
 
   private mostraFine(titolo: string, colore: NomeColore, righe: { t: string; c: NomeColore }[]) {
-    // nella zona libera del campo, tra i nemici e Liv
-    const cx = g(140), w = g(64), h = g(12) + righe.length * g(6), x = cx - w / 2, y = g(40);
+    // al centro dello schermo, con un velo scuro sul campo dietro
+    const cx = W / 2, w = g(84), h = g(12) + righe.length * g(6), x = cx - w / 2, y = g(40);
     const c = this.add.container(0, 0).setDepth(50);
+    c.add(this.add.rectangle(0, 0, W, SCHERMO.altezza, TINTA.nero, 0.4).setOrigin(0));
     c.add(finestra(this, x, y, w, h, false));
     c.add(testo(this, cx, y + g(3), titolo, 'grande', colore, 'titoli').setOrigin(0.5, 0));
     righe.forEach((r, i) => c.add(testo(this, cx, y + g(11) + i * g(6), r.t, 'normale', r.c).setOrigin(0.5, 0)));
